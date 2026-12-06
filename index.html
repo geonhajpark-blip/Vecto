@@ -3205,6 +3205,19 @@ function openVectraSVG(text) {
   const root = project.importSVG(text, { expandShapes: true, insert: false });
   const art = root && (root.name === 'art' ? root : root.getItem({ recursive: true, match: i => i.name === 'art' && i.data && i.data.board }));
   if (!art) return false;
+  // Export swaps every object with an effect (and crops, luminosity masks, knockouts, invisible distorters) for a flat
+  // picture of the result and hides the object. Undo that, so the effects stay live and editable.
+  const flat = r => r instanceof paper.Raster && !r.name && !Object.keys(r.data || {}).length;
+  const unbake = parent => {
+    for (const c of parent.children.slice()) {
+      if (!c.parent) continue;
+      const nx = c.nextSibling, fx = (c.data && Array.isArray(c.data.effects) && c.data.effects.length) || cropOf(c) || isLumaMask(c);
+      if (!c.visible && fx && nx && flat(nx)) { nx.remove(); c.visible = true; }
+      else if (!c.visible && !(c.data && c.data.isLayer) && (isKnockout(c) || isDistorter(c))) c.visible = true;
+      if (c.children) unbake(c);
+    }
+  };
+  unbake(art);
   const lyrs = art.children.filter(c => c.data && c.data.isLayer);
   if (!lyrs.length) return false;
   if (allObjects().length && !confirm('Open this Vectra SVG with its layers? The current artwork will be replaced (you can still undo).')) return true;
