@@ -696,6 +696,7 @@
     <div class="tools-sep"></div>
     <button class="tool" data-tool="pen" title="Pen (P)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3l6 9-6 9-6-9z"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 3v7"/></svg></button>
     <button class="tool" data-tool="line" title="Line (\)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 19 19 5"/></svg></button>
+    <button class="tool" data-tool="scissors" title="Scissors (C) — click an outline to cut it there; cut twice and delete a part to keep just a curve"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg></button>
     <button class="tool" data-tool="rect" title="Rectangle (M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="5" width="16" height="14" rx="1"/></svg></button>
     <button class="tool" data-tool="ellipse" title="Ellipse (L)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="12" rx="8.5" ry="7"/></svg></button>
     <button class="tool" data-tool="polygon" title="Polygon (Y)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.5l8 5.8-3 9.2H7l-3-9.2z"/></svg></button>
@@ -1126,6 +1127,7 @@ let selection = [];
 let directItem = null;       // path being point-edited with the direct tool
 let drag = null;
 let hover = null;
+let scissorsHover = null;   // { point, path } under the Scissors tool
 let marquee = null;
 let handles = [];
 let spaceDown = false;
@@ -1386,6 +1388,13 @@ function drawOverlay() {
     new Path.Rectangle({ rectangle: marquee, strokeColor: ACC, strokeWidth: zz, dashArray: [4 * zz, 3 * zz], fillColor: new paper.Color(0.31, 0.49, 1, 0.08) });
   }
 
+  if (state.tool === 'scissors' && scissorsHover && scissorsHover.path.parent) {
+    const c = scissorsHover.path.clone({ insert: false });
+    c.fillColor = null; c.shadowColor = null; c.opacity = 1; c.dashArray = null; c.strokeColor = ACC; c.strokeWidth = 1.5 * zz;
+    uiLayer.addChild(c);
+    new Path.Circle({ center: scissorsHover.point, radius: 4.5 * zz, fillColor: 'white', strokeColor: ACC, strokeWidth: 1.5 * zz });
+  }
+
   if (pen.path && lastPointer && !drag && state.tool === 'pen') {
     const last = pen.path.lastSegment;
     new Path({
@@ -1466,6 +1475,40 @@ function pathsOf(item) {
   if (!item) return [];
   if (item instanceof Path) return [item];
   return item.getItems({ class: Path });
+}
+
+// ---------- Scissors: cut an outline at a point ----------
+function scissorsHit(p) {
+  const h = artLayer.hitTest(p, {
+    segments: true, curves: true, stroke: true, tolerance: 7 / view.zoom,
+    match: r => r.item instanceof Path && unlocked(r) && !isText(topLevel(r.item)) && !isGuide(topLevel(r.item))
+  });
+  if (!h) return null;
+  const loc = h.type === 'segment' ? h.segment.location : h.location;
+  return loc ? { path: h.item, loc } : null;
+}
+// A closed shape opens at the cut; an open path splits in two. The cut parts become lines: an open path's fill would
+// just be closed off by a straight edge, so the fill colour moves to the stroke instead.
+function cutPathAt(path, loc) {
+  let off = loc.offset;
+  if (path.parent instanceof CompoundPath) {   // take this contour out of the compound shape so it can be opened
+    const cp = path.parent;
+    path.remove(); path.style = cp.style; path.opacity = cp.opacity; path.insertAbove(cp);
+    if (!cp.children.length) cp.remove();
+  }
+  if (!path.closed && (off < 0.5 || off > path.length - 0.5)) return toast('That is already an end of the path');
+  const tail = path.splitAt(path.getLocationAt(off));
+  const parts = [path];
+  if (tail && tail !== path) { tail.insertAbove(path); tail.name = nameFor('Path'); parts.push(tail); }
+  for (const q of parts) {
+    if (q.fillColor && q.fillColor.alpha > 0) {
+      if (!q.strokeColor || !q.strokeWidth) { q.strokeColor = q.fillColor.type === 'gradient' ? q.fillColor.gradient.stops[0].color : q.fillColor; q.strokeWidth = Math.max(state.strokeWidth || 0, 2); }
+      q.fillColor = null;
+    }
+  }
+  selection = [];   // nothing selected, so the next click picks just one part
+  commit();
+  toast(tail && tail !== path ? 'Cut in two — select a part and press Delete to remove it' : 'Opened — cut once more to split it in two');
 }
 
 const Tools = {
@@ -1688,6 +1731,16 @@ const Tools = {
   polygon: shapeTool('polygon'),
   star: shapeTool('star'),
   line: shapeTool('line'),
+  scissors: {
+    down(p) {
+      const h = scissorsHit(p);
+      if (!h) return toast('Click on the outline of a shape to cut it there');
+      cutPathAt(h.path, h.loc);
+      scissorsHover = null;
+    },
+    move(p) { const h = scissorsHit(p); scissorsHover = h ? { point: h.loc.point, path: h.path } : null; },
+    up() {}
+  },
   hand: { down() {}, move() {}, up() {} },
 
   builder: {
@@ -1785,6 +1838,7 @@ function setTool(t) {
   if (pen.path && t !== 'pen') finishPen();
   if (t !== 'direct') { project.deselectAll(); directItem = null; }
   state.tool = t;
+  scissorsHover = null;
   if (t !== 'text' && typeof finishTextEdit === 'function') finishTextEdit();
   $('#shapeSec').hidden = !['rect', 'polygon', 'star'].includes(t);
   hover = null;
@@ -1851,7 +1905,7 @@ function pointerEnd(e) {
 }
 canvas.addEventListener('pointerup', pointerEnd);
 canvas.addEventListener('pointercancel', pointerEnd);
-canvas.addEventListener('pointerleave', () => { if (!drag) { hover = null; builder.hover = null; lastPointer = null; drawOverlay(); } });
+canvas.addEventListener('pointerleave', () => { if (!drag) { hover = null; builder.hover = null; scissorsHover = null; lastPointer = null; drawOverlay(); } });
 canvas.addEventListener('dblclick', e => {
   const p = toProject(e);
   if (state.tool === 'direct') {
@@ -2053,7 +2107,7 @@ function closedGeo(i) {
 function unionAll(arr) {
   let acc = null;
   for (const it of arr) acc = acc ? acc.unite(it, NO_INSERT) : it.clone({ insert: false });
-  return acc;
+  return cleanGeo(acc);
 }
 function emptyish(r) {
   if (!r) return true;
@@ -2118,6 +2172,97 @@ function dividePieces(items, g) {
   return pieces;
 }
 
+// Tidy a boolean result: paper.js leaves zero-area contours along edges the shapes shared, and they draw as stray
+// lines inside the merged shape. Drop them, and unwrap a compound path that is left with a single contour.
+function isSliver(k) { return k.segments.length < 3 || Math.abs(k.area) < 0.02 * Math.max(1, k.length) * 0.05; }
+function cleanGeo(r) {
+  if (!(r instanceof CompoundPath)) return r;
+  for (const k of r.children.slice()) if (isSliver(k)) k.remove();
+  if (r.children.length === 1) {
+    const only = r.firstChild;
+    only.remove();
+    return only;
+  }
+  return r;
+}
+// A path whose outline crosses itself is split at every crossing into separate faces, so the crossings work as edges.
+// Faces are only kept where the original shape is actually filled.
+function selfFaces(geo) {
+  const contours = geo instanceof CompoundPath ? geo.children : [geo];
+  if (!contours.some(c => c.getIntersections().length)) return [geo];
+  let rc;
+  try { rc = geo.clone(NO_INSERT).resolveCrossings(); } catch (e) { return [geo]; }   // on a copy: it rewrites the path it runs on
+  const loops = (rc instanceof CompoundPath ? rc.children.slice() : [rc]).map(l => { const c = l.clone(NO_INSERT); c.closed = true; return c; }).filter(l => !isSliver(l));
+  if (loops.length < 2) return [geo];
+  const faces = [];
+  loops.forEach((L, i) => {
+    const inner = loops.filter((o, j) => j !== i && Math.abs(o.area) < Math.abs(L.area) && L.contains(o.interiorPoint));
+    let f = inner.length ? L.subtract(inner.reduce((a, o) => a.unite(o, NO_INSERT)), NO_INSERT) : L;
+    f = cleanGeo(f);
+    if (emptyish(f)) return;
+    for (const part of splitCompound(f)) if (!emptyish(part) && geo.contains(part.interiorPoint)) faces.push(part);
+  });
+  return faces.length ? faces : [geo];
+}
+// Cut a closed shape along an open line (a knife), like Divide does with open paths in other editors.
+// Only stretches of the line that run fully across the shape cut it; ends left dangling inside do nothing.
+function cutSimple(P, L) {   // P: closed Path, L: open Path → closed Paths
+  const xs = P.getIntersections(L).map(x => x.intersection.offset).sort((a, b) => a - b);
+  const offs = xs.filter((o, i) => i === 0 || o - xs[i - 1] > 0.01);
+  let parts = [P];
+  for (let i = 0; i + 1 < offs.length; i++) {
+    const a = offs[i], b = offs[i + 1];
+    const mid = L.getPointAt((a + b) / 2);
+    if (!P.contains(mid) || P.getNearestPoint(mid).getDistance(mid) < 0.01) continue;
+    const C = L.clone(NO_INSERT);
+    const tail = C.splitAt(b); if (tail) tail.remove();
+    const chord = C.splitAt(a);
+    if (!chord || chord.length < 0.01) continue;
+    const at = parts.findIndex(q => q.contains(mid));
+    if (at < 0) continue;
+    const split = splitByChord(parts[at], chord);
+    if (split) parts.splice(at, 1, ...split);
+  }
+  return parts;
+}
+function splitByChord(Q, chord) {
+  const p1 = chord.firstSegment.point, p2 = chord.lastSegment.point;
+  const A = Q.clone(NO_INSERT);
+  A.splitAt(A.getNearestLocation(p1));          // a closed path opens up here and becomes p1 → … → p1
+  if (A.closed) return null;
+  const l2 = A.getNearestLocation(p2);
+  if (!l2 || l2.point.getDistance(p2) > 0.5) return null;
+  const B = A.splitAt(l2);                       // A: p1 → p2, B: p2 → p1
+  if (!B) return null;
+  const back = chord.clone(NO_INSERT); back.reverse();
+  A.lastSegment.point = p2; B.firstSegment.point = p2; B.lastSegment.point = p1; A.firstSegment.point = p1;
+  A.join(back, 0.5); A.closed = true;
+  B.join(chord.clone(NO_INSERT), 0.5); B.closed = true;
+  return [A, B].filter(x => !emptyish(x) && !isSliver(x));
+}
+function cutByKnives(geo, knives) {
+  let pieces = splitCompound(geo);
+  for (const K of knives) {
+    pieces = pieces.flatMap(pc => {
+      if (!pc.bounds.intersects(K.bounds)) return [pc];
+      const outer = pc instanceof CompoundPath ? pc.children.reduce((a, c) => Math.abs(c.area) > Math.abs(a.area) ? c : a) : pc;
+      const holes = pc instanceof CompoundPath ? pc.children.filter(c => c !== outer).map(c => c.clone(NO_INSERT)) : [];
+      const cuts = cutSimple(outer.clone(NO_INSERT), K);
+      if (cuts.length < 2) return [pc];
+      return cuts.flatMap(c => { let r = holes.length ? cleanGeo(c.subtract(unionAll(holes), NO_INSERT)) : c; return splitCompound(r); });
+    });
+  }
+  return pieces.filter(p => !emptyish(p));
+}
+// Open paths (pen or line strokes) act as knife lines; a closed outline that crosses itself is split at its crossings.
+const isKnife = i => i instanceof Path && !i.closed && i.segments.length > 1;
+function divideWithEdges(items) {
+  const knives = items.filter(isKnife), its = [], gs = [];
+  for (const it of items) if (!isKnife(it)) for (const f of selfFaces(closedGeo(it))) { its.push(it); gs.push(f); }
+  const pieces = gs.length ? dividePieces(its, gs) : [];
+  return pieces.flatMap(([geo, src]) => (knives.length ? cutByKnives(geo, knives) : splitCompound(geo)).map(pc => [pc, src]));
+}
+
 // ---------- Shape Builder ----------
 // Every intersection becomes a clickable piece. Click = keep piece, drag across pieces = keep & merge them,
 // Alt-click/drag = drop. Apply keeps the picked pieces and deletes everything else.
@@ -2136,9 +2281,7 @@ function startBuilder() {
   if (items.length < 2) return toast('Select 2+ shapes');
   let parts;
   try {
-    parts = dividePieces(items, items.map(closedGeo))
-      .flatMap(([geo, src]) => splitCompound(geo).map(p => [p, src]))
-      .filter(([p]) => !emptyish(p));
+    parts = divideWithEdges(items).filter(([p]) => !emptyish(p));
   } catch (err) { console.error(err); return toast('Could not split these shapes'); }
   if (parts.length < 2) return toast('Shapes don’t overlap');
 
@@ -2275,7 +2418,7 @@ function pathfinder(op) {
       case 'minusBack': out = [[g[n - 1].subtract(unionAll(g.slice(0, -1)), NO_INSERT), top]]; break;
       case 'intersect': { let acc = g[0]; for (let i = 1; i < n; i++) acc = acc.intersect(g[i], NO_INSERT); out = [[acc, top]]; break; }
       case 'exclude': { let acc = g[0]; for (let i = 1; i < n; i++) acc = acc.exclude(g[i], NO_INSERT); out = [[acc, top]]; break; }
-      case 'divide': out = dividePieces(items, g); break;
+      case 'divide': out = divideWithEdges(items); break;
       case 'trim':
       case 'merge': {
         let above = null;
@@ -2306,7 +2449,8 @@ function pathfinder(op) {
 
   const splitting = ['divide', 'trim', 'merge', 'crop'].includes(op);
   const results = [];
-  for (const [r, src] of out) {
+  for (let [r, src] of out) {
+    r = cleanGeo(r);
     if (emptyish(r)) continue;
     for (const part of (splitting ? splitCompound(r) : [r])) {
       if (emptyish(part)) continue;
@@ -3047,7 +3191,7 @@ window.addEventListener('keydown', e => {
   if (e.shiftKey && k === 'x') { swapColors(); return; }
   if (e.shiftKey && k === 'm') { startBuilder(); return; }
   if (e.shiftKey && k === 'n') { addLayer(); return; }
-  const map = { g: 'gradient', t: 'text', i: 'eyedropper', v: 'select', a: 'direct', p: 'pen', '\\': 'line', m: 'rect', l: 'ellipse', y: 'polygon', k: 'star', h: 'hand' };
+  const map = { g: 'gradient', t: 'text', i: 'eyedropper', v: 'select', a: 'direct', p: 'pen', '\\': 'line', m: 'rect', l: 'ellipse', y: 'polygon', k: 'star', h: 'hand', c: 'scissors' };
   if (map[k] && !e.shiftKey && !e.altKey) setTool(map[k]);
 });
 window.addEventListener('keyup', e => { if (e.code === 'Space') { spaceDown = false; baseCursor(); } });
