@@ -1204,7 +1204,7 @@ let handles = [];
 let spaceDown = false;
 let lastPointer = null;
 let clipboard = [];
-const pen = { path: null };
+const pen = { path: null, base: 0, redo: [] };   // base: points the path already had (continuing an existing line)
 const counters = {};
 
 const byIndex = (a, b) => a.index - b.index;
@@ -1411,8 +1411,31 @@ function tabForOpen(fname) {
   if (allObjects().length) newDoc(fileBase(fname));
   else renameDoc(DOCS.cur, fileBase(fname));
 }
-function undo() { if (pen.path) { finishPen(); } if (hIndex > 0) { hIndex--; restore(history[hIndex]); } }
-function redo() { if (hIndex < history.length - 1) { hIndex++; restore(history[hIndex]); } }
+function undo() {
+  if (pen.path && !drag) {   // while drawing with the pen, undo takes back just the last point placed
+    const p = pen.path;
+    if (p.closed) { p.closed = false; pen.redo.push('close'); drawOverlay(); return; }
+    if (p.segments.length > Math.max(1, pen.base)) {
+      const sg = p.lastSegment; pen.redo.push({ point: sg.point.clone(), handleIn: sg.handleIn.clone(), handleOut: sg.handleOut.clone() });
+      sg.remove();
+      if (p.lastSegment) p.lastSegment.handleOut = new Point(0, 0);
+      drawOverlay(); return;
+    }
+    if (!pen.base) { p.remove(); pen.path = null; pen.redo = []; drawOverlay(); return; }   // the first point: the line is gone
+    finishPen();   // continuing an existing line and back to where it started: stop, nothing of ours left
+    return;
+  }
+  if (pen.path) finishPen();
+  if (hIndex > 0) { hIndex--; restore(history[hIndex]); }
+}
+function redoPen() {
+  const r = pen.redo.pop(); if (!r) return false;
+  if (r === 'close') pen.path.closed = true; else pen.path.add(new paper.Segment(r.point, r.handleIn, r.handleOut));
+  pen.path.selected = true; drawOverlay(); return true;
+}
+function redo() {
+  if (pen.path && !drag) { redoPen(); return; }
+  if (hIndex < history.length - 1) { hIndex++; restore(history[hIndex]); } }
 
 // ---------- Coordinates / view ----------
 function toProject(e) {
@@ -2009,11 +2032,11 @@ const Tools = {
         }
         if (ed && ed.kind === 'cont') {                    // click an open end: keep drawing from it
           if (ed.seg === ed.path.firstSegment) ed.path.reverse();
-          pen.path = ed.path; ed.path.selected = true; drag = null; drawOverlay();
+          pen.path = ed.path; pen.base = ed.path.segments.length; pen.redo = []; ed.path.selected = true; drag = null; drawOverlay();
           return;
         }
         if (!canDraw()) return;
-        pen.path = new Path();
+        pen.path = new Path(); pen.base = 0; pen.redo = [];
         applyStyle(pen.path);
         if (!pen.path.strokeColor) pen.path.strokeColor = '#1b1f2a';
         pen.path.name = nameFor('Path');
@@ -2024,7 +2047,7 @@ const Tools = {
       }
       const first = pen.path.firstSegment;
       if (pen.path.segments.length > 1 && first.point.getDistance(p) < 8 / view.zoom) {
-        pen.path.closed = true;
+        pen.path.closed = true; pen.redo = [];
         drag = { type: 'pen', seg: first, closing: true };
         return;
       }
@@ -2032,7 +2055,7 @@ const Tools = {
         const lp = pen.path.lastSegment.point, v = p.subtract(lp);
         if (!v.isZero()) p = lp.add(new Point({ length: v.length, angle: Math.round(v.angle / 45) * 45 }));
       }
-      pen.path.add(p);
+      pen.path.add(p); pen.redo = [];
       drag = { type: 'pen', seg: pen.path.lastSegment };
     },
     move(p, e) {
