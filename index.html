@@ -182,9 +182,20 @@
   #fxBody input[type=color]{flex:none}
   #fxBody .btn.icon{flex:none;height:26px;width:26px}
   .lyr .lcolor.tex{background:repeating-linear-gradient(45deg,var(--muted) 0 1.5px,transparent 1.5px 3.5px);box-shadow:0 0 0 1px var(--muted)}
-  #refWin{position:absolute;top:12px;right:12px;width:280px;height:300px;min-width:180px;min-height:160px;resize:both;overflow:hidden;
+  #refWin{position:absolute;top:12px;right:12px;width:280px;height:300px;min-width:180px;min-height:160px;overflow:visible;
     background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.4);display:flex;flex-direction:column;z-index:6}
   #refWin[hidden]{display:none}
+  #refWin .rz{position:absolute;z-index:3;touch-action:none}
+  #refWin .rz.n,#refWin .rz.s{left:10px;right:10px;height:10px;cursor:ns-resize}
+  #refWin .rz.e,#refWin .rz.w{top:10px;bottom:10px;width:10px;cursor:ew-resize}
+  #refWin .rz.n{top:-5px} #refWin .rz.s{bottom:-5px} #refWin .rz.e{right:-5px} #refWin .rz.w{left:-5px}
+  #refWin .rz.nw,#refWin .rz.ne,#refWin .rz.sw,#refWin .rz.se{width:16px;height:16px}
+  #refWin .rz.nw{left:-6px;top:-6px;cursor:nwse-resize} #refWin .rz.se{right:-6px;bottom:-6px;cursor:nwse-resize}
+  #refWin .rz.ne{right:-6px;top:-6px;cursor:nesw-resize} #refWin .rz.sw{left:-6px;bottom:-6px;cursor:nesw-resize}
+  #refWin .rz.se::after{content:"";position:absolute;right:9px;bottom:9px;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);border-radius:0 0 3px 0;opacity:.7}
+  #refWin .rz.se:hover::after{border-color:var(--acc);opacity:1}
+  #refWin>#refHead{border-radius:10px 10px 0 0}
+  #refWin>#refFoot{border-radius:0 0 10px 10px}
   #refWin.over{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc-soft),0 12px 32px rgba(0,0,0,.4)}
   #refHead{display:flex;align-items:center;gap:2px;padding:5px 6px 5px 10px;cursor:move;border-bottom:1px solid var(--line);color:var(--muted)}
   #refHead>svg{width:15px;height:15px}
@@ -827,6 +838,8 @@
         <span id="refSw"></span><code id="refHex">—</code>
       </div>
       <input type="file" id="refFile" accept="image/*" multiple hidden>
+      <div class="rz n"></div><div class="rz s"></div><div class="rz e"></div><div class="rz w"></div>
+      <div class="rz nw"></div><div class="rz ne"></div><div class="rz sw"></div><div class="rz se" title="Drag to resize"></div>
     </div>
     <div id="builderBar">
             <span id="builderInfo"></span>
@@ -5798,6 +5811,26 @@ $('#refHead').addEventListener('pointerdown', e => {
   const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); saveRefs(); };
   window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
 });
+// resize from any edge or corner
+refWin.querySelectorAll('.rz').forEach(h => h.addEventListener('pointerdown', e => {
+  e.preventDefault(); e.stopPropagation();
+  const dir = [...h.classList].find(c => c !== 'rz');
+  const sx = e.clientX, sy = e.clientY, l0 = refWin.offsetLeft, t0 = refWin.offsetTop, w0 = refWin.offsetWidth, h0 = refWin.offsetHeight;
+  const MINW = 180, MINH = 160, SW = stage.clientWidth, SH = stage.clientHeight;
+  try { h.setPointerCapture(e.pointerId); } catch (err) {}
+  const mv = ev => {
+    const dx = ev.clientX - sx, dy = ev.clientY - sy;
+    let l = l0, t = t0, w = w0, hh = h0;
+    if (dir.includes('e')) w = Math.min(SW - l0, Math.max(MINW, w0 + dx));
+    if (dir.includes('s')) hh = Math.min(SH - t0, Math.max(MINH, h0 + dy));
+    if (dir.includes('w')) { w = Math.max(MINW, Math.min(l0 + w0, w0 - dx)); l = l0 + w0 - w; }
+    if (dir.includes('n')) { hh = Math.max(MINH, Math.min(t0 + h0, h0 - dy)); t = t0 + h0 - hh; }
+    Object.assign(refWin.style, { left: l + 'px', top: t + 'px', width: w + 'px', height: hh + 'px', right: 'auto' });
+    if (typeof refApplyZoom === 'function') refApplyZoom();
+  };
+  const up = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); saveRefs(); };
+  h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+}));
 new ResizeObserver(() => { if (!refWin.hidden) { clearTimeout(refWin._t); refWin._t = setTimeout(saveRefs, 300); } }).observe(refWin);
 $('#refAdd').onclick = () => $('#refFile').click();
 $('#refFile').addEventListener('change', async e => { for (const f of e.target.files) await addRef(await fileToDataURL(f)); e.target.value = ''; });
