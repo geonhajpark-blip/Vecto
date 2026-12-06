@@ -384,6 +384,9 @@
   #gradFill{position:absolute;inset:0;border-radius:3px;pointer-events:none}
   .gstop{position:absolute;top:100%;width:10px;height:10px;margin:-3px 0 0 -6px;border:2px solid #fff;border-radius:3px;box-shadow:0 0 0 1px #0009;cursor:ew-resize}
   .gstop.on{box-shadow:0 0 0 2px var(--acc);z-index:1}
+  #gradBar{margin-top:14px}
+  .gmid{position:absolute;bottom:100%;width:8px;height:8px;margin:0 0 3px -4px;background:var(--panel3);border:1.5px solid var(--text);transform:rotate(45deg);cursor:ew-resize;box-shadow:0 0 0 1px #0007}
+  .gmid:hover,.gmid.drag{background:var(--acc);border-color:#fff}
   .gp-presets{display:flex;gap:4px}
   .gp-presets button{flex:1;height:24px;border-radius:5px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer;font:inherit;font-size:11px;padding:0}
   .gp-presets button:hover{background:var(--panel3)}
@@ -822,7 +825,8 @@
       <div class="row"><label class="lbl">Fill</label><input type="color" id="fillColor"><input type="text" class="hex" id="fillHex" maxlength="7"><label class="none-tg" title="No fill"><input type="checkbox" id="fillNone">∅</label></div>
       <div class="row"><label class="lbl">Type</label><div class="seg sm" id="gradKind" style="margin:0;flex:1"><button data-k="solid" title="One flat color">Solid</button><button data-k="linear" title="Linear gradient">Linear</button><button data-k="radial" title="Radial gradient">Radial</button></div></div>
       <div id="gradEd" hidden>
-        <div class="grad-bar" id="gradBar" title="Click to add a color stop"><div id="gradFill"></div></div>
+        <div class="grad-bar" id="gradBar" title="Click to add a color stop · drag a ◆ to change where the blend is halfway (double-click: back to 50%)"><div id="gradFill"></div></div>
+        <div class="row"><label class="lbl" title="How the colours blend into each other">Falloff</label><div class="seg sm" id="gradCurve" style="margin:0;flex:1"><button data-c="linear" title="Even blend">Even</button><button data-c="smooth" title="Soft at both ends, quicker in the middle">Soft</button><button data-c="in" title="Holds the first colour longer, then blends fast">In</button><button data-c="out" title="Blends fast at first, then eases into the next colour">Out</button></div></div>
         <div class="row"><label class="field w" id="gradAngleF" title="Angle"><span>∠</span><input type="number" id="gradAngle" step="5"></label>
           <label class="chk" title="Gradient tool drags lock to 0°, 90°, 180° and 270° (type any angle in ∠)"><input type="checkbox" id="gradSnap" checked>90°</label><button class="btn mini" id="gradRev" title="Reverse the gradient">⇄</button><button class="btn mini" id="gradDel" title="Remove the selected stop (or drag it down off the bar)">✕</button></div>
       </div>
@@ -2317,6 +2321,7 @@ function copyLook(target, src) {
   if (Array.isArray(d.effects) && d.effects.length) target.data.effects = d.effects.map(e => ({ ...e, id: Math.random().toString(36).slice(2, 9) }));
   else delete target.data.effects;
   if (d.distorter) target.data.distorter = true; else delete target.data.distorter;
+  if (d.grad) target.data.grad = JSON.parse(JSON.stringify(d.grad)); else delete target.data.grad;
   if (d.knockout) target.data.knockout = { ...d.knockout }; else delete target.data.knockout;
 }
 // Split overlapping shapes into every distinct region. Returns [geometry, styleSource] pairs.
@@ -6476,7 +6481,29 @@ function snapToGuides(p, tol) {
 }
 
 // ---------- Gradients (linear / radial fills with colour stops) ----------
-const GRAD = { kind: 'solid', stops: [], sel: 0, angle: 0, snap: true };
+const GRAD = { kind: 'solid', stops: [], sel: 0, angle: 0, snap: true, curve: 'linear' };
+// Falloff: each stop can carry m, where the blend to the next stop is halfway (0.05 … 0.95), and GRAD.curve shapes every blend.
+// Canvas gradients only blend in straight lines, so a shaped blend is drawn with extra in-between stops; the stops you edit
+// are kept on the shape in data.grad.
+const easeCurve = (u, c) => c === 'smooth' ? u * u * (3 - 2 * u) : c === 'in' ? u * u : c === 'out' ? 1 - (1 - u) * (1 - u) : u;
+function expandStops(list, curve) {
+  const st = list.slice().sort((a, b) => a.o - b.o), out = [];
+  st.forEach((a, i) => {
+    out.push([a.c, Math.max(0, Math.min(1, a.o))]);
+    const b = st[i + 1];
+    if (!b || b.o - a.o < 1e-4) return;
+    const m = a.m == null ? 0.5 : a.m;
+    if (curve === 'linear' && Math.abs(m - 0.5) < 1e-3) return;
+    const A = new paper.Color(a.c), B = new paper.Color(b.c), N = 12, g = Math.log(0.5) / Math.log(m);
+    for (let k = 1; k < N; k++) {
+      const t = k / N, u = easeCurve(Math.pow(t, g), curve);
+      const C = new paper.Color(A.red + (B.red - A.red) * u, A.green + (B.green - A.green) * u, A.blue + (B.blue - A.blue) * u, A.alpha + (B.alpha - A.alpha) * u);
+      out.push([C, Math.max(0, Math.min(1, a.o + (b.o - a.o) * t))]);
+    }
+  });
+  return out;
+}
+const gradDesign = () => ({ stops: GRAD.stops.map(x => ({ c: x.c, o: x.o, m: x.m == null ? 0.5 : x.m })), curve: GRAD.curve });
 const isGrad = c => !!(c && c.type === 'gradient');
 const gradTargets = () => selection.filter(i => !(i instanceof paper.Raster) && !(i.data && i.data.rich) && !isGuide(i));
 function readGrad(it) {
@@ -6485,7 +6512,9 @@ function readGrad(it) {
   const st = fc.gradient.stops, n = st.length;
   const prev = GRAD.stops[GRAD.sel];
   GRAD.kind = fc.gradient.radial ? 'radial' : 'linear';
-  GRAD.stops = st.map((s, i) => ({ c: s.color.toCSS(true), o: s.offset != null ? s.offset : (n > 1 ? i / (n - 1) : 0) }));
+  const D = it.data && it.data.grad;
+  if (D && Array.isArray(D.stops) && D.stops.length > 1 && D.n === n) { GRAD.stops = D.stops.map(x => ({ ...x })); GRAD.curve = D.curve || 'linear'; }
+  else { GRAD.stops = st.map((s, i) => ({ c: s.color.toCSS(true), o: s.offset != null ? s.offset : (n > 1 ? i / (n - 1) : 0) })); GRAD.curve = 'linear'; }
   // keep the same stop picked after the list is re-read (it may be in a new order)
   let k = prev ? GRAD.stops.findIndex(x => x.c === prev.c && Math.abs(x.o - prev.o) < 1e-4) : -1;
   if (k < 0 && prev) { let bd = 9; GRAD.stops.forEach((x, i) => { const d = Math.abs(x.o - prev.o); if (d < bd) { bd = d; k = i; } }); }
@@ -6500,7 +6529,8 @@ function defaultStops() {
 }
 // gradient colour for one item; keepPos keeps its current direction (set with the Gradient tool)
 function gradColor(it, keepPos) {
-  const stops = GRAD.stops.slice().sort((a, b) => a.o - b.o).map(s => [s.c, Math.max(0, Math.min(1, s.o))]);
+  const stops = expandStops(GRAD.stops, GRAD.curve);
+  it.data.grad = { ...gradDesign(), n: stops.length };
   const radial = GRAD.kind === 'radial', fc = it.fillColor;
   let origin, destination;
   if (keepPos && isGrad(fc) && !!fc.gradient.radial === radial) { origin = fc.origin; destination = fc.destination; }
@@ -6555,9 +6585,21 @@ function updateGradUI() {
   $('#gradEd').hidden = !on;
   if (!on) return;
   const st = GRAD.stops.slice().sort((a, b) => a.o - b.o);
-  $('#gradFill').style.background = `linear-gradient(90deg, ${st.map(s => `${s.c} ${Math.round(s.o * 1000) / 10}%`).join(', ')})`;
+  const css = c => typeof c === 'string' ? c : c.toCSS(false);
+  $('#gradFill').style.background = `linear-gradient(90deg, ${expandStops(GRAD.stops, GRAD.curve).map(([c, o]) => `${css(c)} ${Math.round(o * 1000) / 10}%`).join(', ')})`;
   const bar = $('#gradBar');
-  bar.querySelectorAll('.gstop').forEach(e => e.remove());
+  bar.querySelectorAll('.gstop, .gmid').forEach(e => e.remove());
+  $$('#gradCurve button').forEach(b => b.classList.toggle('on', b.dataset.c === GRAD.curve));
+  st.forEach((a, k) => {   // ◆ midpoint between each pair of neighbouring stops
+    const b = st[k + 1];
+    if (!b || b.o - a.o < 0.02) return;
+    const d = document.createElement('div');
+    d.className = 'gmid';
+    d.style.left = ((a.o + (b.o - a.o) * (a.m == null ? 0.5 : a.m)) * 100) + '%';
+    d.title = 'Drag: where the blend is halfway · double-click: back to 50%';
+    d.dataset.i = GRAD.stops.indexOf(a);
+    bar.appendChild(d);
+  });
   GRAD.stops.forEach((s, i) => {
     const m = document.createElement('div');
     m.className = 'gstop' + (i === GRAD.sel ? ' on' : '');
@@ -6571,8 +6613,18 @@ function updateGradUI() {
   $('#gradDel').disabled = GRAD.stops.length <= 2;
 }
 let gradDrag = null;
+let midDrag = null;
 $('#gradBar').addEventListener('pointerdown', e => {
   e.preventDefault();
+  const md = e.target.closest('.gmid');
+  if (md) {
+    const a = GRAD.stops[+md.dataset.i], st = GRAD.stops.slice().sort((x, y) => x.o - y.o), b = st[st.indexOf(a) + 1];
+    if (!b) return;
+    if (e.detail === 2) { a.m = 0.5; applyGrad(false); return; }
+    midDrag = { a, b }; md.classList.add('drag');
+    try { $('#gradBar').setPointerCapture(e.pointerId); } catch (err) {}
+    return;
+  }
   const bar = $('#gradBar'), r = bar.getBoundingClientRect(), o = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
   const mk = e.target.closest('.gstop');
   if (mk) selectStop(+mk.dataset.i);
@@ -6581,6 +6633,12 @@ $('#gradBar').addEventListener('pointerdown', e => {
   try { bar.setPointerCapture(e.pointerId); } catch (err) {}
 });
 $('#gradBar').addEventListener('pointermove', e => {
+  if (midDrag) {
+    const r = $('#gradBar').getBoundingClientRect(), o = (e.clientX - r.left) / r.width, { a, b } = midDrag;
+    a.m = Math.max(0.05, Math.min(0.95, (o - a.o) / Math.max(1e-6, b.o - a.o)));
+    applyGrad(true); midDrag.moved = true;
+    return;
+  }
   if (!gradDrag) return;
   const r = $('#gradBar').getBoundingClientRect();
   GRAD.stops[gradDrag.i].o = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
@@ -6588,16 +6646,23 @@ $('#gradBar').addEventListener('pointermove', e => {
   applyGrad(true);
 });
 $('#gradBar').addEventListener('pointerup', e => {
+  if (midDrag) { const m = midDrag; midDrag = null; if (m.moved) applyGrad(false); else updateGradUI(); return; }
   if (!gradDrag) return;
   const d = gradDrag; gradDrag = null;
   if (e.clientY - d.y > 34 && GRAD.stops.length > 2) { GRAD.stops.splice(d.i, 1); selectStop(Math.max(0, d.i - 1)); applyGrad(false); return; }   // dragged off: remove
   if (d.moved) applyGrad(false);
 });
 $$('#gradKind button').forEach(b => b.onclick = () => setGradKind(b.dataset.k));
+$$('#gradCurve button').forEach(b => b.onclick = () => { GRAD.curve = b.dataset.c; applyGrad(false); });
 $('#gradAngle').addEventListener('change', e => { GRAD.angle = +e.target.value || 0; applyGrad(false, false); });
 $('#gradSnap').onchange = e => { GRAD.snap = e.target.checked; try { localStorage.setItem('vectra-grad-snap', GRAD.snap ? '1' : '0'); } catch (err) {} };
 try { if (localStorage.getItem('vectra-grad-snap') === '0') { GRAD.snap = false; $('#gradSnap').checked = false; } } catch (e) {}
-$('#gradRev').onclick = () => { GRAD.stops.forEach(s => { s.o = 1 - s.o; }); applyGrad(false); };
+$('#gradRev').onclick = () => {
+  const st = GRAD.stops.slice().sort((a, b) => a.o - b.o), ms = st.map(x => x.m == null ? 0.5 : x.m);
+  st.forEach((x, i) => { x.o = 1 - x.o; x.m = i > 0 ? 1 - ms[i - 1] : 0.5; });   // each blend keeps its shape, mirrored
+  if (GRAD.curve === 'in') GRAD.curve = 'out'; else if (GRAD.curve === 'out') GRAD.curve = 'in';
+  applyGrad(false);
+};
 $('#gradDel').onclick = () => { if (GRAD.stops.length <= 2) return; GRAD.stops.splice(GRAD.sel, 1); selectStop(Math.max(0, GRAD.sel - 1)); applyGrad(false); };
 
 // Gradient tool: drag across a selected shape to set where the gradient starts and ends (radial: centre → edge)
@@ -6623,8 +6688,8 @@ Tools.gradient = {
     }
     if (v.length < 2 / view.zoom) return;
     drag.moved = true;
-    const stops = GRAD.stops.slice().sort((a, b) => a.o - b.o).map(s => [s.c, s.o]);
-    gradTargets().forEach(it => { it.fillColor = new paper.Color({ gradient: { stops, radial: GRAD.kind === 'radial' }, origin: drag.start, destination: drag.start.add(v) }); });
+    const stops = expandStops(GRAD.stops, GRAD.curve);
+    gradTargets().forEach(it => { it.data.grad = { ...gradDesign(), n: stops.length }; it.fillColor = new paper.Color({ gradient: { stops, radial: GRAD.kind === 'radial' }, origin: drag.start, destination: drag.start.add(v) }); });
     if (GRAD.kind === 'linear') GRAD.angle = Math.round(v.angle);
     updateGradUI(); repaint(); scheduleFx();
   },
@@ -6643,7 +6708,8 @@ function drawGradOverlay(zz) {
   if (fc.gradient.radial) new Path.Circle({ center: a, radius: a.getDistance(b), strokeColor: '#ffffff', strokeWidth: zz, dashArray: [4 * zz, 4 * zz] });
   new Path.Line({ from: a, to: b, strokeColor: '#111', strokeWidth: 3 * zz, opacity: 0.5 });
   new Path.Line({ from: a, to: b, strokeColor: '#ffffff', strokeWidth: 1.2 * zz });
-  for (const s of fc.gradient.stops) {
+  const D = it.data.grad, own = D && D.n === fc.gradient.stops.length ? D.stops.map(x => ({ color: x.c, offset: x.o })) : fc.gradient.stops;   // only the stops you set, not the falloff's in-between ones
+  for (const s of own) {
     const q = a.add(b.subtract(a).multiply(s.offset || 0));
     new Path.Rectangle({ point: q.subtract(4.5 * zz), size: [9 * zz, 9 * zz], fillColor: s.color, strokeColor: '#ffffff', strokeWidth: 1.5 * zz });
   }
