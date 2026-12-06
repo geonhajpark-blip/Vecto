@@ -1481,10 +1481,11 @@ function updateZoom() {
 }
 
 // ---------- Hit testing ----------
-const unlocked = h => { const t = topLevel(h.item); return !!t && selectable(t) && cropContains(t, h.point) && !(isGuide(t) && !GRID.show); };
+let hitPt = null;   // the point being hit-tested: an image's hit result doesn't carry one, and its crop check needs it
+const unlocked = h => { const t = topLevel(h.item); return !!t && selectable(t) && cropContains(t, h.point || hitPt) && !(isGuide(t) && !GRID.show); };
 function hitItem(p) {
   if (GRID.drawOn) return hitGuide(p);
-  const r = artLayer.hitTest(p, { fill: true, stroke: true, tolerance: 5 / view.zoom, match: unlocked });
+  hitPt = p; const r = artLayer.hitTest(p, { fill: true, stroke: true, tolerance: 5 / view.zoom, match: unlocked });
   return r ? topLevel(r.item) : null;
 }
 function handleAt(p) {
@@ -1961,7 +1962,7 @@ const Tools = {
       const tol = 8 / view.zoom;
       let hit = null;
       if (directItem && directItem.parent) hit = directItem.hitTest(p, { segments: true, handles: true, tolerance: tol });
-      if (!hit) hit = artLayer.hitTest(p, { segments: true, fill: true, stroke: true, tolerance: tol, match: unlocked });
+      if (!hit) { hitPt = p; hit = artLayer.hitTest(p, { segments: true, fill: true, stroke: true, tolerance: tol, match: unlocked }); }
       if (!hit) { project.deselectAll(); directItem = null; selection = []; drag = null; refreshPanels(); return; }
 
       if (hit.type === 'handle-in' || hit.type === 'handle-out') {
@@ -1991,7 +1992,7 @@ const Tools = {
     },
     move(p, e) {
       if (!drag) {
-        const h = artLayer.hitTest(p, { segments: true, tolerance: 8 / view.zoom, match: unlocked });
+        hitPt = p; const h = artLayer.hitTest(p, { segments: true, tolerance: 8 / view.zoom, match: unlocked });
         setCursor(h ? 'pointer' : 'default');
         return;
       }
@@ -4997,6 +4998,7 @@ function visBounds(it) {
 }
 function cropContains(it, p) {
   const cr = cropOf(it); if (!cr) return true;
+  if (!p) return true;
   const inside = cropShape(it).contains(it.globalToLocal(p));
   return cr.invert ? !inside : inside;
 }
