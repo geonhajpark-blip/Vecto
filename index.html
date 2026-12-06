@@ -1035,13 +1035,17 @@
 </div>
 <div id="fileMenu" hidden>
   <button id="bNew"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>New</button>
+  <button id="bOpenProj"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Open project…<kbd>⌘O</kbd></button>
+  <button id="bSaveProj"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/></svg>Save project<kbd>⌘S</kbd></button>
+  <hr>
   <button id="bOpen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Open SVG…</button>
   <button id="bPlace"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.8"/><path d="M21 16l-5-5-9 9"/></svg>Place image / video…</button>
   <hr>
   <button id="bExportPrev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Preview export…</button>
-  <button id="bExportSvg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Export SVG<kbd>⌘S</kbd></button>
+  <button id="bExportSvg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Export SVG</button>
   <button id="bExportPng"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Export PNG</button>
   <input type="file" id="fileInput" accept=".svg,image/svg+xml" hidden>
+  <input type="file" id="projInput" accept=".vectra,application/json" hidden>
   <input type="file" id="placeInput" accept="image/*,video/*,audio/*,.mp4,.mov,.m4v,.webm,.mp3,.wav,.m4a" multiple hidden>
 </div>
 <div id="fontPop" hidden></div>
@@ -2875,6 +2879,52 @@ function importSVGText(text) {
     commit();
   } catch (e) { console.error(e); toast('Could not read that SVG'); }
 }
+// ---------- Project files: everything needed to pick the work back up on any device ----------
+// A .vectra file is JSON: the full document (layers, effects, animation, 3D, sound clips, canvas size; placed images
+// are already inside it) plus the video and sound files that otherwise live only in this browser's IndexedDB.
+let projName = 'artwork';
+const blobToDataURL = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
+async function saveProject() {
+  if (textEdit) finishTextEdit();
+  if (pen.path) finishPen();
+  commit();
+  const ids = new Set(videoItems().map(it => it.data.video.id));
+  for (const c of audClips()) if (c.kind !== 'sfx' && c.src) ids.add(c.src);
+  const media = {};
+  let missing = 0;
+  if (ids.size) toast('Packing media…');
+  for (const id of ids) {
+    const b = await vget(id).catch(() => null);
+    if (b) media[id] = await blobToDataURL(b); else missing++;
+  }
+  const file = { format: 'vectra-project', version: 1, saved: new Date().toISOString(), doc: history[hIndex], media };
+  download(new Blob([JSON.stringify(file)], { type: 'application/json' }), projName + '.vectra');
+  toast(missing ? `Project saved · ${missing} media file(s) were missing and are not included` : 'Project saved');
+}
+async function openProject(f) {
+  let file;
+  try { file = JSON.parse(await f.text()); } catch (e) { file = null; }
+  if (!file || file.format !== 'vectra-project' || typeof file.doc !== 'string') return toast('That is not a Vectra project file');
+  if (allObjects().length && !confirm('Open this project? The current artwork will be replaced (you can still undo).')) return;
+  try {
+    for (const [id, url] of Object.entries(file.media || {})) {
+      await vput(id, await (await fetch(url)).blob());
+      const V = VIDS.get(id); if (V && V.missing) VIDS.delete(id);   // let videos that were missing load again
+      AUD.missing.delete(id);
+    }
+    if (pen.path) finishPen();
+    if (textEdit) finishTextEdit();
+    restore(file.doc);
+    commit();
+    fit();
+    if (allScenes().length) load3D().then(() => { allScenes().forEach(render3D); n3Draw(); }).catch(() => {});
+    projName = (f.name || 'artwork').replace(/\.vectra$|\.json$/i, '') || 'artwork';
+    toast('Opened ' + (f.name || 'project'));
+  } catch (e) { console.error(e); toast('Could not open that project'); }
+}
+$('#bSaveProj').onclick = () => saveProject();
+$('#bOpenProj').onclick = () => $('#projInput').click();
+$('#projInput').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) openProject(f); });
 $('#bExportSvg').onclick = exportSVG;
 $('#bExportPng').onclick = exportPNG;
 $('#bOpen').onclick = () => $('#fileInput').click();
@@ -2940,7 +2990,8 @@ window.addEventListener('keydown', e => {
     else if (k === 'd') { e.preventDefault(); duplicate(); }
     else if (k === 'g') { e.preventDefault(); e.shiftKey ? ungroup() : group(); }
     else if (k === 'a') { e.preventDefault(); selectAll(); }
-    else if (k === 's') { e.preventDefault(); exportSVG(); }
+    else if (k === 's') { e.preventDefault(); saveProject(); }
+    else if (k === 'o') { e.preventDefault(); $('#projInput').click(); }
     else if (e.code === 'BracketRight') { e.preventDefault(); arrange(e.shiftKey ? 'front' : 'forward'); }
     else if (e.code === 'BracketLeft') { e.preventDefault(); arrange(e.shiftKey ? 'back' : 'backward'); }
     else if (e.code === 'Digit7') { e.preventDefault(); e.altKey ? releaseMasks() : makeMask('clip'); }
