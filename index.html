@@ -1159,7 +1159,7 @@ const $$ = s => [...document.querySelectorAll(s)];
 const canvas = $('#canvas');
 const stage = $('#stage');
 paper.setup(canvas);
-paper.settings.handleSize = 7;
+paper.settings.handleSize = 10;
 const { Path, Point, Rectangle, Group, Layer, CompoundPath } = paper;
 const project = paper.project, view = paper.view;
 
@@ -1958,7 +1958,7 @@ const Tools = {
 
   direct: {
     down(p, e) {
-      const tol = 6 / view.zoom;
+      const tol = 8 / view.zoom;
       let hit = null;
       if (directItem && directItem.parent) hit = directItem.hitTest(p, { segments: true, handles: true, tolerance: tol });
       if (!hit) hit = artLayer.hitTest(p, { segments: true, fill: true, stroke: true, tolerance: tol, match: unlocked });
@@ -1991,7 +1991,7 @@ const Tools = {
     },
     move(p, e) {
       if (!drag) {
-        const h = artLayer.hitTest(p, { segments: true, tolerance: 6 / view.zoom, match: unlocked });
+        const h = artLayer.hitTest(p, { segments: true, tolerance: 8 / view.zoom, match: unlocked });
         setCursor(h ? 'pointer' : 'default');
         return;
       }
@@ -2130,7 +2130,7 @@ const PEN_CURSORS = {
 // paths you can edit with the pen: the ones in the selection
 const penPaths = () => selection.filter(isPathItem).flatMap(it => it instanceof CompoundPath ? it.children : [it]).filter(pp => pp instanceof Path);
 function penEditHit(p) {
-  const tol = 7 / view.zoom;
+  const tol = 8 / view.zoom;
   let best = null;
   for (const pp of penPaths()) {
     const h = pp.hitTest(p, { segments: true, curves: true, tolerance: tol });
@@ -2261,7 +2261,7 @@ canvas.addEventListener('dblclick', e => {
   const p = toProject(e);
   if (state.tool === 'direct') {
     // the path being edited wins; otherwise whichever point or edge is closest to the cursor
-    const tol = 6 / view.zoom, own = directItem && directItem.parent ? directItem : null;
+    const tol = 8 / view.zoom, own = directItem && directItem.parent ? directItem : null;
     const pick = (root, match) => {
       const sg = root.hitTest(p, { segments: true, tolerance: tol, match });
       const cv = root.hitTest(p, { curves: true, tolerance: tol, match });
