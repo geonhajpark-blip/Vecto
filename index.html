@@ -182,7 +182,7 @@
   #fxBody input[type=color]{flex:none}
   #fxBody .btn.icon{flex:none;height:26px;width:26px}
   .lyr .lcolor.tex{background:repeating-linear-gradient(45deg,var(--muted) 0 1.5px,transparent 1.5px 3.5px);box-shadow:0 0 0 1px var(--muted)}
-  #refWin{position:absolute;top:12px;right:12px;width:280px;height:300px;min-width:180px;min-height:160px;overflow:visible;
+  #refWin{position:absolute;top:12px;right:12px;width:280px;height:300px;min-width:230px;min-height:160px;overflow:visible;
     background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.4);display:flex;flex-direction:column;z-index:6}
   #refWin[hidden]{display:none}
   #refWin .rz{position:absolute;z-index:3;touch-action:none}
@@ -453,6 +453,8 @@
   /* timeline */
   #app > #timeline{grid-row:5;grid-column:1/-1}
   #app.notl #timeline{display:none}
+  #app.notl #afxLib{display:none}
+  #bTimeline.on{background:var(--acc);color:#fff;border-color:var(--acc)}
   #timeline{position:relative;background:var(--panel);border-top:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
   #tlGrip{position:absolute;left:0;right:0;top:-4px;height:7px;cursor:ns-resize;z-index:2}
   #tlBar{display:flex;align-items:center;gap:4px;padding:5px 8px;border-bottom:1px solid var(--line);flex:none;min-width:0}
@@ -716,7 +718,7 @@
     <button class="btn icon" id="bZoomIn" title="Zoom in (⌘+)">+</button>
     <button class="btn" id="bFit" title="Fit artboard (⌘0)">Fit</button>
     <div class="sep"></div>
-    <button class="btn icon" id="bTimeline" title="Show / hide timeline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18M8 17h2M14 17h3"/><path d="M12 14V4" stroke-dasharray="2 2"/></svg></button>
+    <button class="btn" id="bTimeline" title="Show / hide sound &amp; video (timeline, sounds, video export)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;vertical-align:-3px;margin-right:4px"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg>Sound &amp; Video</button>
     <button class="btn icon" id="bLeft" title="Show / hide objects panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
     <button class="btn icon" id="bPanel" title="Show / hide panel (Tab)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
   </header>
@@ -5818,16 +5820,30 @@ new ResizeObserver(() => refApplyZoom()).observe(refBody);
 const refWin = $('#refWin');
 refWin.addEventListener('pointerenter', () => ref.hover = true);
 refWin.addEventListener('pointerleave', () => ref.hover = false);
+// move the window by dragging anywhere on its header – over a button too: a press that moves more than a few
+// pixels drags the window instead of clicking the button
 $('#refHead').addEventListener('pointerdown', e => {
-  if (e.target.closest('button')) return;
-  const sx = e.clientX, sy = e.clientY, l0 = refWin.offsetLeft, t0 = refWin.offsetTop;
+  if (e.button !== 0) return;
+  const sx = e.clientX, sy = e.clientY, l0 = refWin.offsetLeft, t0 = refWin.offsetTop, onBtn = e.target.closest('button');
+  let moving = !onBtn;
+  const swallow = ce => { ce.stopPropagation(); ce.preventDefault(); };
+  if (!onBtn) e.preventDefault();
   const mv = ev => {
+    if (!moving) {
+      if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return;
+      moving = true;
+      window.addEventListener('click', swallow, true);   // the button's click after a drag is swallowed
+    }
     const maxL = stage.clientWidth - refWin.offsetWidth, maxT = stage.clientHeight - refWin.offsetHeight;
     refWin.style.left = Math.max(0, Math.min(maxL, l0 + ev.clientX - sx)) + 'px';
     refWin.style.top = Math.max(0, Math.min(maxT, t0 + ev.clientY - sy)) + 'px';
     refWin.style.right = 'auto';
   };
-  const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); saveRefs(); };
+  const up = () => {
+    window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up);
+    setTimeout(() => window.removeEventListener('click', swallow, true), 0);
+    if (moving) saveRefs();
+  };
   window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
 });
 // resize from any edge or corner
@@ -5835,7 +5851,7 @@ refWin.querySelectorAll('.rz').forEach(h => h.addEventListener('pointerdown', e 
   e.preventDefault(); e.stopPropagation();
   const dir = [...h.classList].find(c => c !== 'rz');
   const sx = e.clientX, sy = e.clientY, l0 = refWin.offsetLeft, t0 = refWin.offsetTop, w0 = refWin.offsetWidth, h0 = refWin.offsetHeight;
-  const MINW = 180, MINH = 160, SW = stage.clientWidth, SH = stage.clientHeight;
+  const MINW = 230, MINH = 160, SW = stage.clientWidth, SH = stage.clientHeight;
   try { h.setPointerCapture(e.pointerId); } catch (err) {}
   const mv = ev => {
     const dx = ev.clientX - sx, dy = ev.clientY - sy;
@@ -7839,7 +7855,7 @@ $('#tlLoop').addEventListener('change', e => setTlDoc({ loop: e.target.checked }
 function setTimelineOpen(open) {
   $('#app').classList.toggle('notl', !open);
   $('#bTimeline').classList.toggle('on', open);
-  try { localStorage.setItem('vectra-tl', open ? '1' : '0'); } catch (e) {}
+  try { localStorage.setItem('vectra-av', open ? '1' : '0'); } catch (e) {}
   if (open) requestAnimationFrame(updateTimeline);
 }
 $('#bTimeline').onclick = () => setTimelineOpen($('#app').classList.contains('notl'));
@@ -7855,7 +7871,7 @@ $('#tlGrip').addEventListener('pointerdown', e => {
 });
 new ResizeObserver(() => drawTimeline()).observe(tlEl);
 try { const h = localStorage.getItem('vectra-tlh'); if (h) $('#app').style.setProperty('--tlh', h); } catch (e) {}
-try { setTimelineOpen(localStorage.getItem('vectra-tl') !== '0'); } catch (e) { setTimelineOpen(true); }
+try { setTimelineOpen(localStorage.getItem('vectra-av') === '1'); } catch (e) { setTimelineOpen(false); }   // hidden until you open it
 
 // export the animation as a video (frames are painted at real-time pace while the recorder runs)
 async function exportVideo() {
