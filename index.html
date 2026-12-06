@@ -3779,7 +3779,8 @@ function exportPNG() { pngCanvas().toBlob(b => download(b, 'artwork.png')); }
 function openVectraSVG(text, fname) {
   if (!/id="art"/.test(text) || !/isLayer/.test(text)) return false;
   const root = project.importSVG(text, { expandShapes: true, insert: false });
-  const art = root && (root.name === 'art' ? root : root.getItem({ recursive: true, match: i => i.name === 'art' && i.data && i.data.board }));
+  const isArt = i => i.name === 'art' && (i.data && i.data.board || (i.children || []).some(c => c.data && c.data.isLayer));   // a default-size canvas stores no board size
+  const art = root && (isArt(root) ? root : root.getItem({ recursive: true, match: isArt }));
   if (!art) return false;
   // Export swaps every object with an effect (and crops, luminosity masks, knockouts, invisible distorters) for a flat
   // picture of the result and hides the object. Undo that, so the effects stay live and editable.
