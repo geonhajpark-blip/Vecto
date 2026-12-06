@@ -2434,10 +2434,158 @@ function closedGeo(i) {
   if (c instanceof Path && !c.closed) c.closed = true;
   return c;
 }
+let unionTrouble = false;
+// Pieces that almost touch (a gap under half a pixel – usually from hand-placed or imported shapes) leave a hairline slit
+// in the merged shape. Find those near-misses and add a thin filler piece that spans each gap.
+const GAP_CLOSE = 0.5;
+function gapBridges(arr) {
+  const out = [], G = GAP_CLOSE;
+  const outlines = arr.map(it => (it instanceof CompoundPath ? it.children : [it]).filter(k => k.length > 0));
+  for (let i = 0; i < arr.length; i++) for (let j = 0; j < arr.length; j++) {
+    if (i === j || !arr[i].bounds.expand(G).intersects(arr[j].bounds)) continue;
+    for (const a of outlines[i]) for (const c of outlines[j]) {
+      if (!a.bounds.expand(G).intersects(c.bounds)) continue;
+      const near = p => { const q = c.getNearestPoint(p); return [q, q.getDistance(p)]; };
+      const cb = c.bounds.expand(G + 2.5);
+      const coarse = Math.max(4, Math.ceil(a.length / 2));
+      let run = [];
+      const flush = () => {
+        if (run.length >= 2) {
+          const poly = new Path({ segments: [...run.map(r => r[0]), ...run.map(r => r[1]).reverse()], closed: true, insert: false });
+          if (Math.abs(poly.area) > 1e-4 && !poly.getIntersections().length) out.push(poly);
+        }
+        run = [];
+      };
+      for (let k = 0; k < coarse; k++) {
+        const p0 = a.getPointAt(a.length * k / coarse);
+        if (!p0 || !cb.contains(p0) || near(p0)[1] > G + 2.5) { flush(); continue; }
+        const fine = 8;   // ~0.25 px steps inside the close stretch
+        for (let f = 0; f < fine; f++) {
+          const p = a.getPointAt(a.length * (k + f / fine) / coarse); if (!p) continue;
+          const [q, d] = near(p);
+          if (d > 1e-3 && d < G && !c.contains(p)) run.push([p, q]); else flush();
+        }
+      }
+      flush();
+    }
+  }
+  return out;
+}
 function unionAll(arr) {
-  let acc = null;
-  for (const it of arr) acc = acc ? acc.unite(it, NO_INSERT) : it.clone({ insert: false });
-  return cleanGeo(acc);
+  unionTrouble = false;
+  const origs = arr;
+  if (arr.length > 1) { const br = gapBridges(arr); if (br.length) arr = arr.concat(br); }
+  const exact = unionPass(arr, 0, origs);
+  if (!unionTrouble || arr.length < 2) return exact;
+  // edges sitting exactly on top of each other confused paper.js: redo it with each piece grown by a hair
+  // (~0.02 px, invisible) so those edges overlap instead – overlaps are handled reliably, coincident edges aren't
+  return unionPass(arr, 0.04, origs);
+}
+function unionPass(arr, grow, origs) {
+  // pair up shapes (a balanced tree) – fewer, smaller steps than adding one at a time, so less rounding error
+  let list = arr.map(it => {
+    const c = it.clone({ insert: false }), b = c.bounds;
+    if (grow && b.width > 0.1 && b.height > 0.1) c.scale((b.width + grow) / b.width, (b.height + grow) / b.height, b.center);
+    return c;
+  });
+  while (list.length > 1) {
+    const nx = [];
+    for (let i = 0; i < list.length; i += 2) nx.push(list[i + 1] ? safeUnite(list[i], list[i + 1]) : list[i]);
+    list = nx;
+  }
+  const cnt = x => x instanceof CompoundPath ? x.children.length : 1;
+  const r0 = cleanGeo(list[0]), n0 = cnt(r0);
+  const r = fillFalseHoles(fuseIslands(r0), origs || arr);
+  if (cnt(r) !== n0) unionTrouble = true;
+  return r;
+}
+// Separate islands left in a union that actually touch (they share an edge exactly) are fused: the smaller one is
+// grown by a hair (~0.02 px, invisible) so the two overlap properly, then they are united.
+function fuseIslands(r) {
+  for (let guard = 0; guard < 60 && r instanceof CompoundPath; guard++) {
+    const kids = r.children;
+    const outer = kids.filter(k => { const ip = k.interiorPoint; return !kids.some(o => o !== k && Math.abs(o.area) > Math.abs(k.area) && o.contains(ip)); });
+    if (outer.length < 2) return r;
+    const near = (a, b) => {
+      if (!a.bounds.expand(0.2).intersects(b.bounds)) return false;
+      if (a.getIntersections(b).length) return true;
+      const small = Math.abs(a.area) < Math.abs(b.area) ? a : b, big = small === a ? b : a, n = Math.min(200, Math.max(24, Math.ceil(small.length / 2)));
+      for (let i = 0; i < n; i++) { const p = small.getPointAt(small.length * i / n); if (p && big.getNearestPoint(p).getDistance(p) < 0.05) return true; }
+      return false;
+    };
+    let done = false;
+    for (let i = 0; i < outer.length && !done; i++) for (let j = i + 1; j < outer.length && !done; j++) {
+      const a = outer[i], b = outer[j];
+      if (!near(a, b)) continue;
+      const small = Math.abs(a.area) < Math.abs(b.area) ? a : b;
+      const sb = small.bounds, grow = sb.width && sb.height ? [(sb.width + 0.04) / sb.width, (sb.height + 0.04) / sb.height] : [1, 1];
+      const big = small.clone(NO_INSERT); big.scale(grow[0], grow[1], sb.center);
+      const rest = r.clone(NO_INSERT);
+      rest.children[small.index].remove();
+      let u; try { u = cleanGeo(rest.unite(big, NO_INSERT)); } catch (e) { continue; }
+      const cnt = x => x instanceof CompoundPath ? x.children.length : 1;
+      if (cnt(u) < kids.length && Math.abs(Math.abs(u.area) - Math.abs(r.area)) < 0.02 * Math.abs(r.area) + 1) { r = u; done = true; }
+    }
+    if (!done) return r;
+  }
+  return r;
+}
+// paper.js sometimes gets a union wrong when edges lie exactly on top of each other (rounding error): pieces stay
+// separate or area goes missing. Check each result and, if it doesn't add up, retry with the shapes nudged by a
+// microscopic amount (far below anything visible), keeping whichever attempt is most correct.
+function safeUnite(a, b) {
+  const A = Math.abs(a.area), B = Math.abs(b.area), bb = a.bounds.unite(b.bounds);
+  const tol = 1e-3 * (A + B) + 0.5;
+  const score = r => {
+    if (!r) return Infinity;
+    let ar; try { ar = Math.abs(r.area); } catch (e) { return Infinity; }
+    const rb = r.bounds;
+    let bad = Math.max(0, Math.max(A, B) - tol - ar) + Math.max(0, ar - (A + B) - tol);
+    bad += 10 * (Math.abs(rb.left - bb.left) + Math.abs(rb.top - bb.top) + Math.abs(rb.right - bb.right) + Math.abs(rb.bottom - bb.bottom) > 0.2 ? 1 : 0);
+    return bad;
+  };
+  const touching = () => { try { return a.bounds.expand(0.1).intersects(b.bounds) && (a.getIntersections(b).length > 0 || a.contains(b.interiorPoint) || b.contains(a.interiorPoint)); } catch (e) { return true; } };
+  const pieces = r => r instanceof CompoundPath ? r.children.filter(k => !k.clockwise === !r.firstChild.clockwise).length : 1;
+  let best = null, bestS = Infinity, firstS = null;
+  const tries = [[0, 0], [1e-3, 7e-4], [-8e-4, 1.1e-3], [1.3e-3, -9e-4], [-1.2e-3, -1.4e-3], [6e-3, 4e-3]];
+  for (const [dx, dy] of tries) {
+    let r;
+    try {
+      const bb2 = dx || dy ? b.clone(NO_INSERT).translate(dx, dy) : b;
+      r = cleanGeo(a.unite(bb2, NO_INSERT));
+    } catch (e) { continue; }
+    let sc = score(r);
+    if (sc < 1 && touching() && pieces(r) > pieces(a) + pieces(b) - 1) sc += 1;   // they overlap but nothing merged
+    if (firstS === null) firstS = sc;
+    if (sc < bestS) { best = r; bestS = sc; }
+    if (sc === 0) break;
+  }
+  if (bestS !== 0 || best === null || firstS !== 0) unionTrouble = true;   // the straight union wasn't right
+  return best || cleanGeo(a.unite(b, NO_INSERT));
+}
+// After a union, paper.js can leave holes that aren't really there: gaps where pieces meet edge to edge, or hairline
+// slits between pieces that almost touch. Both show up as lines inside the merged shape. A hole is kept only if it is
+// genuinely empty (not covered by any of the original shapes) and wider than a hairline.
+function fillFalseHoles(r, origs) {
+  if (!(r instanceof CompoundPath) || r.children.length < 2) return r;
+  const kids = r.children.slice();
+  const pts = kids.map(k => { try { return k.interiorPoint; } catch (e) { return null; } });
+  const depth = kids.map((k, i) => pts[i] ? kids.filter((o, j) => j !== i && Math.abs(o.area) > Math.abs(k.area) && o.contains(pts[i])).length : 0);
+  const covered = (k, ip) => {
+    const probes = [ip];
+    for (let t = 0; t < 4; t++) { const loc = k.getLocationAt(k.length * (t + 0.5) / 4); if (loc) probes.push(loc.point.add(loc.normal.multiply(0.3)), loc.point.subtract(loc.normal.multiply(0.3))); }
+    const inside = probes.filter(p => k.contains(p));
+    return inside.length && inside.every(p => origs.some(o => o.contains(p)));
+  };
+  kids.forEach((k, i) => {
+    if (depth[i] % 2 === 0 || !pts[i]) return;                 // an outline or an island, not a hole
+    const thin = 2 * Math.abs(k.area) / Math.max(1e-6, k.length) < 0.75;   // average width under ~¾ px
+    if (thin || covered(k, pts[i])) {
+      k.remove();
+      kids.forEach((o, j) => { if (j !== i && depth[j] > depth[i] && k.contains(pts[j]) && o.parent) o.remove(); });  // islands inside a removed hole go too
+    }
+  });
+  return cleanGeo(r);
 }
 function emptyish(r) {
   if (!r) return true;
