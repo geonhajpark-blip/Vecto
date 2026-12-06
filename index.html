@@ -369,6 +369,11 @@
   #gridPop .gp-row span:first-child{flex:1}
   #gridPop .gp-row input[type=number]{width:58px;height:24px}
   #gridPop .mut{color:var(--muted);font-size:11px}
+  #gridPop .gp-row input[type=range]{flex:0 0 96px;width:96px}
+  #gridPop .gp-row select{height:24px;width:96px}
+  #gridPop .gp-row .mut:last-child{width:30px;text-align:right}
+  #goldOpts{display:flex;flex-direction:column;gap:6px;padding:6px 0 2px 10px;border-left:2px solid #e0a83a55}
+  #goldOpts[hidden]{display:none}
   #guideBanner{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:10px;
     white-space:nowrap;background:#0b2733;border:1px solid #00b3ff;color:#bfeeff;border-radius:8px;padding:5px 6px 5px 12px;font-size:12px;box-shadow:0 8px 22px rgba(0,0,0,.4)}
   #guideBanner[hidden]{display:none}
@@ -1069,6 +1074,15 @@
   <div class="gp-row"><span>Gutter</span><input type="number" id="gridGutter" min="0" max="200" step="1"><span class="mut">px</span></div>
   <div class="gp-row"><span>Margin</span><input type="number" id="gridMargin" min="0" max="300" step="1"><span class="mut">px</span></div>
   <label class="chk"><input type="checkbox" id="gridThirds">Rule of thirds</label>
+  <label class="chk" title="Golden ratio (1 : 1.618) overlay you can size, move, turn and flip"><input type="checkbox" id="gridGolden">Golden ratio</label>
+  <div id="goldOpts" hidden>
+    <div class="gp-row"><span>Show</span><select id="goldStyle"><option value="spiral">Spiral</option><option value="grid">Phi grid</option><option value="both">Both</option></select></div>
+    <div class="gp-row"><span>Size</span><input type="range" id="goldSize" min="10" max="100" step="1"><span class="mut" id="goldSizeV"></span></div>
+    <div class="gp-row"><span>Left / right</span><input type="range" id="goldX" min="0" max="100" step="0.5"><span class="mut" id="goldXV"></span></div>
+    <div class="gp-row"><span>Up / down</span><input type="range" id="goldY" min="0" max="100" step="0.5"><span class="mut" id="goldYV"></span></div>
+    <div class="gp-presets"><button id="goldTurn" title="Turn the spiral 90°">⟳ Turn</button><button id="goldFlip" title="Mirror the spiral">⇋ Flip</button><button id="goldCenter" title="Full size, centred on the canvas">Fit</button></div>
+    <label class="chk" title="Stretch the golden lines to the whole canvas instead of keeping the 1 : 1.618 shape"><input type="checkbox" id="goldStretch">Stretch to canvas</label>
+  </div>
   <label class="chk" title="Draw the grid behind your artwork instead of on top"><input type="checkbox" id="gridBehind">Behind artwork</label>
   <div class="gp-title" style="margin-top:2px">Guides</div>
   <div class="gp-presets"><button id="gdCircle" title="Circle inside the margins">○ Circle</button><button id="gdDiag" title="Corner-to-corner lines">╳ Diagonals</button><button id="gdCross" title="Center lines">┼ Center</button></div>
@@ -6016,7 +6030,8 @@ function updateCanvasUI() {
 // Cells are sized to divide the artboard exactly, so no cell is ever cut off.
 // Defaults follow common layout rules of thumb on an 8-pt rhythm: 6 columns, 24 px gutters, 48 px margins,
 // rows on Auto = the row count that makes the cells closest to square.
-const GRID = { show: false, snap: false, cols: 6, rows: 4, autoRows: true, gutter: 24, margin: 48, thirds: false, front: true, drawOn: false };
+const GRID = { show: false, snap: false, cols: 6, rows: 4, autoRows: true, gutter: 24, margin: 48, thirds: false, front: true, drawOn: false,
+  golden: false, goldStyle: 'spiral', goldSize: 100, goldX: 50, goldY: 50, goldTurn: 0, goldFlip: false, goldStretch: false };
 try {
   const saved = JSON.parse(localStorage.getItem('vectra-grid') || '{}');
   for (const k of Object.keys(GRID)) if (saved[k] !== undefined) GRID[k] = saved[k];
@@ -6044,13 +6059,14 @@ function snapPt(p) {
   const G = gridGeometry(), tol = 10 / view.zoom;
   if (GRID.show) { const g = snapToGuides(p, tol); if (g) return g; }
   const near = (v, list) => { let best = v, bd = tol; for (const c of list) { const dd = Math.abs(c - v); if (dd < bd) { bd = dd; best = c; } } return best; };
-  return new Point(near(p.x, [G.b.left, G.b.right, ...G.xs]), near(p.y, [G.b.top, G.b.bottom, ...G.ys]));
+  const gl = GRID.golden ? goldenGeometry().snap : { xs: [], ys: [] };
+  return new Point(near(p.x, [G.b.left, G.b.right, ...G.xs, ...gl.xs]), near(p.y, [G.b.top, G.b.bottom, ...G.ys, ...gl.ys]));
 }
 function drawGrid() {
   if (GRID.front) gridLayer.insertAbove(fxLayer); else gridLayer.insertAbove(bgLayer);   // on top of the artwork, or behind it
   gridLayer.removeChildren(); guideGroup = null;
   drawGuides();
-  if (!GRID.show && !GRID.thirds) return;
+  if (!GRID.show && !GRID.thirds && !GRID.golden) return;
   const hair = 1 / view.zoom, b = artboard.bounds;
   const lines = (pts, color, width) => {
     if (!pts.length) return;
@@ -6073,6 +6089,64 @@ function drawGrid() {
     const t = [1, 2].flatMap(k => [[[b.left + b.width * k / 3, b.top], [b.left + b.width * k / 3, b.bottom]], [[b.left, b.top + b.height * k / 3], [b.right, b.top + b.height * k / 3]]]);
     lines(t, new paper.Color(1, 0.36, 0.36, 0.55), hair * 1.5);
   }
+  if (GRID.golden) {
+    const gold = new paper.Color(0.95, 0.66, 0.16, 0.85);
+    for (const it of goldenGeometry().items) { it.strokeColor = gold; it.strokeWidth = hair * (it.data.main ? 1.6 : 1); it.fillColor = null; gridLayer.addChild(it); }
+  }
+}
+// Golden ratio overlay: a golden rectangle (1 : φ) split into its run of squares, with the spiral through them
+// and / or the "phi grid" (lines at 38.2% and 61.8%). Built in unit space, then flipped, turned and placed on the canvas.
+const PHI = (1 + Math.sqrt(5)) / 2;
+function goldenGeometry() {
+  const items = [], b = artboard.bounds, NI = { insert: false };
+  const st = GRID.goldStyle, spiral = st !== 'grid', phiGrid = st !== 'spiral';
+  const frame = new Path.Rectangle({ point: [0, 0], size: [PHI, 1], insert: false }); frame.data.main = true; items.push(frame);
+  if (spiral) {
+    const arc = new Path({ insert: false }); arc.data.main = true;
+    let x = 0, y = 0, w = PHI, h = 1;
+    for (let i = 0; i < 12; i++) {
+      const side = i % 4, sq = side % 2 ? w : h;   // squares come off the left, top, right, bottom in turn
+      let c, from, to, cut;
+      if (side === 0) { c = [x + sq, y + sq]; from = [x, y + sq]; to = [x + sq, y]; cut = [[x + sq, y], [x + sq, y + h]]; x += sq; w -= sq; }
+      else if (side === 1) { c = [x, y + sq]; from = [x, y]; to = [x + sq, y + sq]; cut = [[x, y + sq], [x + w, y + sq]]; y += sq; h -= sq; }
+      else if (side === 2) { c = [x + w - sq, y]; from = [x + w, y]; to = [x + w - sq, y + sq]; cut = [[x + w - sq, y], [x + w - sq, y + h]]; w -= sq; }
+      else { c = [x + sq, y + h - sq]; from = [x + sq, y + h]; to = [x, y + h - sq]; cut = [[x, y + h - sq], [x + w, y + h - sq]]; h -= sq; }
+      const C = new Point(c), F = new Point(from), T = new Point(to);
+      const mid = C.add(F.subtract(C).add(T.subtract(C)).normalize(sq));
+      const a = new Path.Arc({ from: F, through: mid, to: T, insert: false });
+      if (!arc.segments.length) arc.addSegments(a.segments); else arc.join(a, 1e-6);
+      if (i < 9) items.push(new Path({ segments: cut, insert: false }));
+    }
+    items.push(arc);
+  }
+  if (phiGrid) {
+    const g = 1 / PHI;
+    for (const fx of [1 - g, g]) items.push(new Path({ segments: [[PHI * fx, 0], [PHI * fx, 1]], insert: false }));
+    for (const fy of [1 - g, g]) items.push(new Path({ segments: [[0, fy], [PHI, fy]], insert: false }));
+  }
+  // flip, then turn in quarter turns around the middle of the unit rectangle
+  const mid = new Point(PHI / 2, 0.5);
+  for (const it of items) { if (GRID.goldFlip) it.scale(-1, 1, mid); if (GRID.goldTurn) it.rotate(90 * GRID.goldTurn, mid); }
+  const R = (() => { const f = frame.bounds; return f; })();
+  let T;
+  if (GRID.goldStretch) T = b.clone();
+  else {
+    const k = Math.min(b.width / R.width, b.height / R.height) * GRID.goldSize / 100;
+    const w = R.width * k, h = R.height * k;
+    const cx = b.left + b.width * GRID.goldX / 100, cy = b.top + b.height * GRID.goldY / 100;
+    T = new Rectangle(cx - w / 2, cy - h / 2, w, h);
+  }
+  const sx = T.width / R.width, sy = T.height / R.height, o = R.topLeft;
+  for (const it of items) { it.scale(sx, sy, o); it.translate(T.topLeft.subtract(o)); }
+  // straight horizontal / vertical lines are snap targets
+  const xs = [], ys = [];
+  for (const it of items) {
+    if (it === frame || it.segments.length !== 2 || it.curves[0].hasHandles()) continue;
+    const [p, q] = it.segments.map(sg => sg.point);
+    if (Math.abs(p.x - q.x) < 1e-6) xs.push(p.x); else if (Math.abs(p.y - q.y) < 1e-6) ys.push(p.y);
+  }
+  xs.push(T.left, T.right); ys.push(T.top, T.bottom);
+  return { items, snap: { xs, ys } };
 }
 function syncGridUI() {
   $('#gridDrawOn').classList.toggle('primary', !!GRID.drawOn);
@@ -6080,7 +6154,10 @@ function syncGridUI() {
   $('#gridCols').value = GRID.cols; $('#gridRows').value = GRID.autoRows ? gridGeometry().R : GRID.rows;
   $('#gridRows').disabled = GRID.autoRows; $('#gridAuto').checked = GRID.autoRows;
   $('#gridGutter').value = GRID.gutter; $('#gridMargin').value = GRID.margin;
-  $('#bGrid').classList.toggle('active', GRID.show || GRID.thirds);
+  $('#bGrid').classList.toggle('active', GRID.show || GRID.thirds || GRID.golden);
+  $('#gridGolden').checked = GRID.golden; $('#goldOpts').hidden = !GRID.golden;
+  $('#goldStyle').value = GRID.goldStyle; $('#goldStretch').checked = GRID.goldStretch;
+  for (const [k, id] of [['goldSize', 'goldSize'], ['goldX', 'goldX'], ['goldY', 'goldY']]) { $('#' + id).value = GRID[k]; $('#' + id).disabled = GRID.goldStretch; $('#' + id + 'V').textContent = Math.round(GRID[k]) + '%'; }
 }
 function setGrid(patch) {
   Object.assign(GRID, patch);
@@ -6088,6 +6165,9 @@ function setGrid(patch) {
   GRID.rows = Math.max(1, Math.min(48, Math.round(+GRID.rows || 4)));
   GRID.gutter = Math.max(0, Math.min(200, +GRID.gutter || 0));
   GRID.margin = Math.max(0, Math.min(300, +GRID.margin || 0));
+  GRID.goldSize = Math.max(10, Math.min(100, +GRID.goldSize || 100));
+  GRID.goldX = Math.max(0, Math.min(100, +GRID.goldX)); GRID.goldY = Math.max(0, Math.min(100, +GRID.goldY));
+  GRID.goldTurn = ((Math.round(+GRID.goldTurn || 0) % 4) + 4) % 4;
   saveGrid(); drawGrid(); syncGridUI();
 }
 $('#bGrid').onclick = () => {
@@ -6102,6 +6182,15 @@ document.addEventListener('pointerdown', e => {
 $('#gridShow').onchange = e => setGrid({ show: e.target.checked });
 $('#gridSnap').onchange = e => setGrid({ snap: e.target.checked });
 $('#gridThirds').onchange = e => setGrid({ thirds: e.target.checked });
+$('#gridGolden').onchange = e => setGrid({ golden: e.target.checked });
+$('#goldStyle').onchange = e => setGrid({ goldStyle: e.target.value });
+$('#goldSize').oninput = e => setGrid({ goldSize: +e.target.value });
+$('#goldX').oninput = e => setGrid({ goldX: +e.target.value });
+$('#goldY').oninput = e => setGrid({ goldY: +e.target.value });
+$('#goldTurn').onclick = () => setGrid({ goldTurn: GRID.goldTurn + 1 });
+$('#goldFlip').onclick = () => setGrid({ goldFlip: !GRID.goldFlip });
+$('#goldCenter').onclick = () => setGrid({ goldSize: 100, goldX: 50, goldY: 50, goldStretch: false });
+$('#goldStretch').onchange = e => setGrid({ goldStretch: e.target.checked });
 $('#gridBehind').onchange = e => setGrid({ front: !e.target.checked });
 $('#gridDrawOn').onclick = () => { $('#gridPop').hidden = true; setGuideMode(!GRID.drawOn); };
 $('#guideDone').onclick = () => setGuideMode(false);
