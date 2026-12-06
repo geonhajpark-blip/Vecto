@@ -2277,9 +2277,25 @@ function nudge(dx, dy) { if (!selection.length) return; moveSel(new Point(dx, dy
 
 // ---------- Pathfinder ----------
 const NO_INSERT = { insert: false };
+// Points stacked on top of each other (often a closing point that repeats the first, from imported SVGs) make
+// zero-length edges that break the boolean maths, so they are removed from a copy first.
+function hasStackedPoints(p) {
+  const sg = p.segments;
+  for (let i = 1; i < sg.length; i++) if (sg[i].point.getDistance(sg[i - 1].point) < 1e-3) return true;
+  return p.closed && sg.length > 1 && sg[0].point.getDistance(sg[sg.length - 1].point) < 1e-3;
+}
+function unstack(p) {
+  for (let i = p.segments.length - 1; i > 0; i--) { const s = p.segments[i], q = p.segments[i - 1]; if (s.point.getDistance(q.point) < 1e-3) { q.handleOut = s.handleOut; s.remove(); } }
+  if (p.closed && p.segments.length > 1 && p.lastSegment.point.getDistance(p.firstSegment.point) < 1e-3) { p.firstSegment.handleIn = p.lastSegment.handleIn; p.lastSegment.remove(); }
+  return p;
+}
 function closedGeo(i) {
-  if (i instanceof Path && !i.closed) { const c = i.clone({ insert: false }); c.closed = true; return c; }
-  return i;
+  const paths = i instanceof Path ? [i] : i instanceof CompoundPath ? i.children : [];
+  if (!paths.some(hasStackedPoints) && !(i instanceof Path && !i.closed)) return i;
+  const c = i.clone({ insert: false });
+  for (const p of (c instanceof Path ? [c] : c.children.slice())) { unstack(p); if (p.segments.length < 2 && c !== p) p.remove(); }
+  if (c instanceof Path && !c.closed) c.closed = true;
+  return c;
 }
 function unionAll(arr) {
   let acc = null;
