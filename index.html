@@ -182,7 +182,11 @@
   #refHead button:disabled{opacity:.3;cursor:default}
   #refHead button svg{width:14px;height:14px}
   #refBody{flex:1;position:relative;min-height:0;background:repeating-conic-gradient(#2a2c31 0 25%,#25272b 0 50%) 0 0/16px 16px;cursor:crosshair}
-  #refImg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none}
+  #refImg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none;transform-origin:0 0}
+  #refImg.px{image-rendering:pixelated}
+  #refBody{overflow:hidden;touch-action:none}
+  #refBody.panning{cursor:grabbing}
+  #refHead #refZoomPct{width:auto;min-width:38px;padding:0 3px;font:11px/1 inherit;font-variant-numeric:tabular-nums}
   #refEmpty{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);cursor:default}
   #refEmpty[hidden],#refImg[hidden],#refLoupe[hidden]{display:none}
   #refLoupe{position:absolute;width:30px;height:30px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.5),0 4px 10px rgba(0,0,0,.4);
@@ -792,6 +796,10 @@
       <div id="refHead">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.8"/><path d="M21 16l-5-5-9 9"/></svg>
         <span class="spacer"></span>
+        <button id="refZoomOut" title="Zoom out (scroll down)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/><path d="M7.5 10.5h6"/></svg></button>
+        <button id="refZoomPct" title="Fit the whole image (or double-click it)">100%</button>
+        <button id="refZoomIn" title="Zoom in (scroll up)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/><path d="M7.5 10.5h6M10.5 7.5v6"/></svg></button>
+        <span style="width:6px"></span>
         <button id="refAdd" title="Add image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
         <button id="refDel" title="Remove image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
         <button id="refClose" title="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
@@ -5396,7 +5404,7 @@ function showRef() {
       c.getContext('2d').drawImage(img, 0, 0);
       ref.sample = c.getContext('2d', { willReadFrequently: true });
     };
-    img.src = ref.list[ref.cur];
+    if (img.src !== ref.list[ref.cur]) { img.src = ref.list[ref.cur]; if (typeof refFit === 'function') refFit(); }
   }
   const th = $('#refThumbs'); th.innerHTML = '';
   ref.list.forEach((src, i) => {
@@ -5432,7 +5440,58 @@ refBody.addEventListener('pointermove', e => {
   $('#refHex').textContent = c.toUpperCase(); $('#refSw').style.background = c;
 });
 refBody.addEventListener('pointerleave', () => loupe.hidden = true);
-refBody.addEventListener('pointerdown', e => { const c = refPixel(e); if (c) pickColor(c, e.shiftKey); });
+// zoom: scroll / pinch zooms at the cursor, drag pans, a click still picks a colour, double-click fits
+const RZ = { z: 1, x: 0, y: 0 };
+function refApplyZoom() {
+  const w = refBody.clientWidth, h = refBody.clientHeight;
+  RZ.z = Math.max(1, Math.min(32, RZ.z));
+  RZ.x = Math.min(0, Math.max(w * (1 - RZ.z), RZ.x)); RZ.y = Math.min(0, Math.max(h * (1 - RZ.z), RZ.y));   // keep the image in view
+  const img = $('#refImg');
+  img.style.transform = RZ.z === 1 ? '' : `translate(${RZ.x}px, ${RZ.y}px) scale(${RZ.z})`;
+  const nat = img.naturalWidth ? Math.min(w / img.naturalWidth, h / img.naturalHeight) * RZ.z : RZ.z;   // on-screen size vs the image's real pixels
+  img.classList.toggle('px', nat >= 3);
+  $('#refZoomPct').textContent = Math.round(RZ.z * 100) + '%';
+  $('#refZoomOut').disabled = RZ.z <= 1;
+}
+function refZoomAt(f, cx, cy) {
+  const z0 = RZ.z, z1 = Math.max(1, Math.min(32, z0 * f));
+  if (cx == null) { cx = refBody.clientWidth / 2; cy = refBody.clientHeight / 2; }
+  RZ.x = cx - (cx - RZ.x) * z1 / z0; RZ.y = cy - (cy - RZ.y) * z1 / z0; RZ.z = z1;
+  refApplyZoom();
+}
+function refFit() { RZ.z = 1; RZ.x = 0; RZ.y = 0; refApplyZoom(); }
+refBody.addEventListener('wheel', e => {
+  if ($('#refImg').hidden) return;
+  e.preventDefault();
+  const r = refBody.getBoundingClientRect();
+  refZoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025)), e.clientX - r.left, e.clientY - r.top);
+}, { passive: false });
+let refPan = null;
+refBody.addEventListener('pointerdown', e => {
+  if (e.button !== 0 && e.button !== 1) return;
+  refPan = { x: e.clientX, y: e.clientY, ox: RZ.x, oy: RZ.y, moved: false, mid: e.button === 1 };
+  try { refBody.setPointerCapture(e.pointerId); } catch (err) {}
+  if (e.button === 1) e.preventDefault();
+});
+refBody.addEventListener('pointermove', e => {
+  if (!refPan) return;
+  const dx = e.clientX - refPan.x, dy = e.clientY - refPan.y;
+  if (!refPan.moved && Math.hypot(dx, dy) < 4) return;
+  if (RZ.z <= 1) return;
+  refPan.moved = true; refBody.classList.add('panning'); loupe.hidden = true;
+  RZ.x = refPan.ox + dx; RZ.y = refPan.oy + dy; refApplyZoom();
+});
+refBody.addEventListener('pointerup', e => {
+  const pan = refPan; refPan = null; refBody.classList.remove('panning');
+  if (!pan || pan.moved || pan.mid) return;
+  const c = refPixel(e); if (c) pickColor(c, e.shiftKey);
+});
+refBody.addEventListener('pointercancel', () => { refPan = null; refBody.classList.remove('panning'); });
+refBody.addEventListener('dblclick', e => { e.preventDefault(); refFit(); });
+$('#refZoomIn').onclick = () => refZoomAt(1.5);
+$('#refZoomOut').onclick = () => refZoomAt(1 / 1.5);
+$('#refZoomPct').onclick = refFit;
+new ResizeObserver(() => refApplyZoom()).observe(refBody);
 const refWin = $('#refWin');
 refWin.addEventListener('pointerenter', () => ref.hover = true);
 refWin.addEventListener('pointerleave', () => ref.hover = false);
