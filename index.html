@@ -32,6 +32,17 @@
 
   /* top bar */
   header{grid-column:1/-1;display:flex;align-items:center;gap:6px;padding:0 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+  #docTabs{display:flex;align-items:center;gap:3px;min-width:0;flex:0 1 auto;overflow-x:auto;scrollbar-width:none}
+  #docTabs::-webkit-scrollbar{display:none}
+  .dtab{display:flex;align-items:center;gap:4px;height:28px;padding:0 4px 0 10px;border-radius:6px;background:var(--panel2);border:1px solid var(--line);color:var(--muted);cursor:pointer;white-space:nowrap;max-width:170px;flex:none}
+  .dtab span{overflow:hidden;text-overflow:ellipsis}
+  .dtab:hover{color:var(--text)}
+  .dtab.on{background:var(--panel3);color:var(--text);border-color:var(--acc)}
+  .dtab button{background:none;border:0;color:inherit;width:18px;height:18px;border-radius:4px;display:grid;place-items:center;cursor:pointer;padding:0;opacity:.6;font-size:13px;line-height:1}
+  .dtab button:hover{opacity:1;background:var(--panel)}
+  #docNew{flex:none;width:28px;height:28px;border-radius:6px;background:none;border:1px dashed var(--line);color:var(--muted);cursor:pointer;font-size:16px;line-height:1}
+  #docNew:hover{color:var(--text);border-color:var(--muted)}
+  .dtab input{width:110px;background:var(--bg);border:1px solid var(--acc);color:var(--text);border-radius:4px;font:inherit;padding:1px 4px}
   .brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;margin-right:10px;letter-spacing:.2px}
   .brand .logo{width:24px;height:24px;border-radius:6px;background:linear-gradient(135deg,#4f7cff,#b05cff);display:grid;place-items:center}
   .btn{background:var(--panel2);border:1px solid var(--line);color:var(--text);height:28px;padding:0 10px;border-radius:6px;
@@ -686,6 +697,8 @@
     <div class="sep"></div>
     <button class="btn icon" id="bUndo" title="Undo (⌘Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
     <button class="btn icon" id="bRedo" title="Redo (⇧⌘Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+    <div class="sep"></div>
+    <div id="docTabs"></div>
     <div class="spacer"></div>
     <button class="btn icon" id="bZoomOut" title="Zoom out (⌘−)">−</button>
     <span id="zoomLabel">100%</span>
@@ -1273,7 +1286,7 @@ function commit() {
   history.push(snapshot());
   if (history.length > 150) history.shift();
   hIndex = history.length - 1;
-  try { localStorage.setItem(STORE_KEY, history[hIndex]); } catch (e) {}
+  saveDocLocal();
   refresh();
 }
 function restore(json) {
@@ -1288,6 +1301,102 @@ function restore(json) {
   selection = []; directItem = null; hover = null;
   if (commit.animReady) { TL.sel.clear(); attachVideos(); animApply(TL.t); }
   refresh();
+}
+// ---------- Document tabs: several projects open at once ----------
+// Each tab keeps its own undo history and view in memory, and autosaves to its own browser-storage key.
+// The first tab uses the original key, so work saved before tabs existed opens as it was.
+const DOCS_KEY = 'vectra-docs-v1';
+const DOCS = { list: [{ id: 'main', name: 'Untitled' }], cur: 'main' };
+try { const sv = JSON.parse(localStorage.getItem(DOCS_KEY) || 'null'); if (sv && Array.isArray(sv.list) && sv.list.length) { DOCS.list = sv.list.map(d => ({ id: d.id, name: d.name || 'Untitled' })); DOCS.cur = DOCS.list.some(d => d.id === sv.cur) ? sv.cur : DOCS.list[0].id; } } catch (e) {}
+const docKey = id => id === 'main' ? STORE_KEY : STORE_KEY + ':' + id;
+const curDoc = () => DOCS.list.find(d => d.id === DOCS.cur) || DOCS.list[0];
+const docName = () => (curDoc().name || 'artwork').replace(/[\\/:*?"<>|]+/g, '-');
+function saveDocList() { try { localStorage.setItem(DOCS_KEY, JSON.stringify({ list: DOCS.list.map(d => ({ id: d.id, name: d.name })), cur: DOCS.cur })); } catch (e) {} }
+function saveDocLocal() {
+  try { localStorage.setItem(docKey(DOCS.cur), history[hIndex]); }
+  catch (e) { if (!saveDocLocal.warned) { saveDocLocal.warned = true; toast('Browser storage is full: use Save project (⌘S) to keep this work'); } }
+}
+function leaveDoc() {
+  if (pen.path) finishPen();
+  if (typeof textEdit !== 'undefined' && textEdit) finishTextEdit();
+  if (builder.active) cancelBuilder();
+  if (typeof TL !== 'undefined' && TL.playing) stopPlay();
+  const d = curDoc();
+  d.history = history; d.hIndex = hIndex; d.view = { zoom: view.zoom, center: view.center.clone() }; d.t = TL.t;
+}
+function enterDoc(id, fresh) {
+  DOCS.cur = id; saveDocList();
+  const d = curDoc();
+  if (!d.history && !fresh) { let json = null; try { json = localStorage.getItem(docKey(id)); } catch (e) {} if (json) { d.history = [json]; d.hIndex = 0; } }
+  if (d.history) { restore(d.history[d.hIndex]); history = d.history; hIndex = d.hIndex; }
+  else {
+    project.deselectAll(); artLayer.removeChildren(); artLayer.data = {}; activeLyr = null;
+    adoptLoose(); applyBoardFromDoc(); activeLyr = layers().pop() || null;
+    selection = []; directItem = null; hover = null;
+    history = [snapshot()]; hIndex = 0; d.history = history; d.hIndex = 0; saveDocLocal();
+  }
+  for (const k of Object.keys(counters)) delete counters[k];
+  syncCounters();
+  if (commit.animReady) { attachVideos(); try { setTime(d.t || 0); } catch (e) {} }
+  if (d.view) { view.zoom = d.view.zoom; view.center = d.view.center; } else fit();
+  if (allScenes().length) load3D().then(() => { allScenes().forEach(render3D); n3Draw(); }).catch(() => {});
+  try { updateTimeline(); } catch (e) {}
+  refresh(); renderTabs();
+}
+function switchDoc(id) { if (id === DOCS.cur) return; leaveDoc(); enterDoc(id); }
+function newDoc(name) {
+  leaveDoc();
+  const id = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  let n = name;
+  if (!n) { let k = 1; while (DOCS.list.some(d => d.name === 'Untitled ' + k) || (k === 1 && DOCS.list.some(d => d.name === 'Untitled'))) k++; n = k === 1 && !DOCS.list.some(d => d.name === 'Untitled') ? 'Untitled' : 'Untitled ' + k; }
+  DOCS.list.push({ id, name: n });
+  enterDoc(id, true);
+  return id;
+}
+function closeDoc(id) {
+  const d = DOCS.list.find(x => x.id === id); if (!d) return;
+  const isCur = id === DOCS.cur;
+  const empty = isCur ? !allObjects().length : false;
+  if (!empty && !confirm(`Close "${d.name}"? Its autosave in this browser is removed, so use Save project (⌘S) first if you want to keep it.`)) return;
+  try { localStorage.removeItem(docKey(id)); } catch (e) {}
+  const i = DOCS.list.indexOf(d);
+  DOCS.list.splice(i, 1);
+  if (!DOCS.list.length) { DOCS.list.push({ id: 'main', name: 'Untitled' }); try { localStorage.removeItem(STORE_KEY); } catch (e) {} enterDoc('main', true); return; }
+  if (isCur) enterDoc(DOCS.list[Math.min(i, DOCS.list.length - 1)].id);
+  else { saveDocList(); renderTabs(); }
+}
+function renameDoc(id, name) { const d = DOCS.list.find(x => x.id === id); if (!d) return; d.name = (name || '').trim() || d.name; saveDocList(); renderTabs(); }
+function renderTabs() {
+  const box = $('#docTabs'); box.innerHTML = '';
+  for (const d of DOCS.list) {
+    const t = document.createElement('div');
+    t.className = 'dtab' + (d.id === DOCS.cur ? ' on' : '');
+    t.title = d.name + ' · double-click to rename';
+    const sp = document.createElement('span'); sp.textContent = d.name; t.appendChild(sp);
+    const x = document.createElement('button'); x.textContent = '×'; x.title = 'Close'; t.appendChild(x);
+    x.onclick = e => { e.stopPropagation(); closeDoc(d.id); };
+    t.onclick = () => switchDoc(d.id);
+    t.ondblclick = e => {
+      if (e.target === x) return;
+      const inp = document.createElement('input'); inp.value = d.name; sp.replaceWith(inp); inp.focus(); inp.select();
+      const done = ok => { if (ok) renameDoc(d.id, inp.value); else renderTabs(); };
+      inp.onkeydown = ev => { ev.stopPropagation(); if (ev.key === 'Enter') done(true); if (ev.key === 'Escape') done(false); };
+      inp.onblur = () => done(true);
+      inp.onclick = ev => ev.stopPropagation();
+    };
+    box.appendChild(t);
+  }
+  const plus = document.createElement('button'); plus.id = 'docNew'; plus.textContent = '+'; plus.title = 'New tab (blank project)';
+  plus.onclick = () => newDoc();
+  box.appendChild(plus);
+  const on = box.querySelector('.dtab.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  document.title = curDoc().name + ' · Vectra';
+}
+const fileBase = n => (n || 'artwork').replace(/\.(vectra|json|svg)$/i, '') || 'artwork';
+// opening a file: into the current tab when it is empty, otherwise into a new tab
+function tabForOpen(fname) {
+  if (allObjects().length) newDoc(fileBase(fname));
+  else renameDoc(DOCS.cur, fileBase(fname));
 }
 function undo() { if (pen.path) { finishPen(); } if (hIndex > 0) { hIndex--; restore(history[hIndex]); } }
 function redo() { if (hIndex < history.length - 1) { hIndex++; restore(history[hIndex]); } }
@@ -3201,10 +3310,7 @@ function swapColors() {
   if (selection.length) commit();
 }
 $('#bSwap').onclick = swapColors;
-$('#bNew').onclick = () => {
-  if (allObjects().length && !confirm('Start a new document? Unsaved artwork will be cleared (you can still undo).')) return;
-  artLayer.removeChildren(); activeLyr = null; counters.Layer = 0; selection = []; directItem = null; commit(); fit();
-};
+$('#bNew').onclick = () => newDoc();
 
 // ---------- Import / export ----------
 function buildSVG() {
@@ -3255,7 +3361,7 @@ function pngCanvas() {   // exactly what Export PNG saves
 function exportPNG() { pngCanvas().toBlob(b => download(b, 'artwork.png')); }
 // An SVG that Vectra exported keeps its layers and canvas size (paper.js writes them into data-paper-data):
 // open it as a document again instead of squashing it into a single imported group.
-function openVectraSVG(text) {
+function openVectraSVG(text, fname) {
   if (!/id="art"/.test(text) || !/isLayer/.test(text)) return false;
   const root = project.importSVG(text, { expandShapes: true, insert: false });
   const art = root && (root.name === 'art' ? root : root.getItem({ recursive: true, match: i => i.name === 'art' && i.data && i.data.board }));
@@ -3275,7 +3381,7 @@ function openVectraSVG(text) {
   unbake(art);
   const lyrs = art.children.filter(c => c.data && c.data.isLayer);
   if (!lyrs.length) return false;
-  if (allObjects().length && !confirm('Open this Vectra SVG with its layers? The current artwork will be replaced (you can still undo).')) return true;
+  tabForOpen(fname || 'artwork.svg');
   if (pen.path) finishPen();
   if (textEdit) finishTextEdit();
   project.deselectAll();
@@ -3293,9 +3399,9 @@ function openVectraSVG(text) {
   toast('Opened with ' + lyrs.length + ' layer' + (lyrs.length > 1 ? 's' : ''));
   return true;
 }
-function importSVGText(text) {
+function importSVGText(text, fname) {
   try {
-    if (openVectraSVG(text)) return;
+    if (openVectraSVG(text, fname)) return;
     if (!canDraw()) return;
     const item = drawLayer().importSVG(text, { expandShapes: true });
     if (!item) throw new Error('nothing imported');
@@ -3311,7 +3417,6 @@ function importSVGText(text) {
 // ---------- Project files: everything needed to pick the work back up on any device ----------
 // A .vectra file is JSON: the full document (layers, effects, animation, 3D, sound clips, canvas size; placed images
 // are already inside it) plus the video and sound files that otherwise live only in this browser's IndexedDB.
-let projName = 'artwork';
 const blobToDataURL = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
 async function saveProject() {
   if (textEdit) finishTextEdit();
@@ -3327,14 +3432,14 @@ async function saveProject() {
     if (b) media[id] = await blobToDataURL(b); else missing++;
   }
   const file = { format: 'vectra-project', version: 1, saved: new Date().toISOString(), doc: history[hIndex], media };
-  download(new Blob([JSON.stringify(file)], { type: 'application/json' }), projName + '.vectra');
+  download(new Blob([JSON.stringify(file)], { type: 'application/json' }), docName() + '.vectra');
   toast(missing ? `Project saved · ${missing} media file(s) were missing and are not included` : 'Project saved');
 }
 async function openProject(f) {
   let file;
   try { file = JSON.parse(await f.text()); } catch (e) { file = null; }
   if (!file || file.format !== 'vectra-project' || typeof file.doc !== 'string') return toast('That is not a Vectra project file');
-  if (allObjects().length && !confirm('Open this project? The current artwork will be replaced (you can still undo).')) return;
+  tabForOpen(f.name);
   try {
     for (const [id, url] of Object.entries(file.media || {})) {
       await vput(id, await (await fetch(url)).blob());
@@ -3347,7 +3452,6 @@ async function openProject(f) {
     commit();
     fit();
     if (allScenes().length) load3D().then(() => { allScenes().forEach(render3D); n3Draw(); }).catch(() => {});
-    projName = (f.name || 'artwork').replace(/\.vectra$|\.json$/i, '') || 'artwork';
     toast('Opened ' + (f.name || 'project'));
   } catch (e) { console.error(e); toast('Could not open that project'); }
 }
@@ -3359,7 +3463,7 @@ $('#bExportPng').onclick = exportPNG;
 $('#bOpen').onclick = () => $('#fileInput').click();
 $('#fileInput').addEventListener('change', e => {
   const f = e.target.files[0]; if (!f) return;
-  f.text().then(importSVGText); e.target.value = '';
+  f.text().then(t => importSVGText(t, f.name)); e.target.value = '';
 });
 stage.addEventListener('dragover', e => { e.preventDefault(); stage.classList.add('dragover'); });
 stage.addEventListener('dragleave', () => stage.classList.remove('dragover'));
@@ -3368,7 +3472,7 @@ stage.addEventListener('drop', e => {
   if (GRID.drawOn) return toast('Guide mode: press Done (Esc) first');
   const files = [...e.dataTransfer.files];
   const svg = files.find(f => /svg/.test(f.type) || f.name.endsWith('.svg'));
-  if (svg) return void svg.text().then(importSVGText);
+  if (svg) return void svg.text().then(t => importSVGText(t, svg.name));
   const at = toProject(e);
   const auds = files.filter(f => isAudioFile(f) && !isVideoFile(f));
   if (auds.length) return void addAudioFiles(auds, TL.t);
@@ -10068,7 +10172,7 @@ function demo() {
 }
 let loaded = false;
 try {
-  const saved = localStorage.getItem(STORE_KEY);
+  const saved = localStorage.getItem(docKey(DOCS.cur));
   if (saved) { artLayer.importJSON(saved); loaded = true; }
 } catch (e) { artLayer.removeChildren(); }
 adoptLoose();
@@ -10079,6 +10183,8 @@ syncCounters();
 attachVideos();
 animApply(0);
 history = [snapshot()]; hIndex = 0;
+curDoc().history = history; curDoc().hIndex = 0;
+renderTabs();
 setTool('select');
 fit();
 refresh();
