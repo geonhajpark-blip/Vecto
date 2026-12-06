@@ -1413,7 +1413,27 @@ function zoomAt(pt, nz) {
   view.center = pt.add(view.center.subtract(pt).multiply(oz / nz));
   updateZoom(); drawOverlay();
 }
+// smooth zoom: the wheel/buttons set a target and the view eases toward it each frame
+const ZOOM_EASE = { target: 0, pt: null, raf: 0 };
+function wheelZoomFactor(e) {
+  let d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
+  d = Math.max(-40, Math.min(40, d));          // one mouse-wheel notch = a small, even step
+  return Math.exp(-d * 0.0035);
+}
+function zoomSmooth(pt, f) {
+  const base = ZOOM_EASE.raf ? ZOOM_EASE.target : view.zoom;
+  ZOOM_EASE.target = Math.min(64, Math.max(0.05, base * f));
+  ZOOM_EASE.pt = pt;
+  if (!ZOOM_EASE.raf) ZOOM_EASE.raf = requestAnimationFrame(zoomStep);
+}
+function zoomStep() {
+  const z = view.zoom, t = ZOOM_EASE.target;
+  const done = Math.abs(Math.log(t / z)) < 0.003;
+  zoomAt(ZOOM_EASE.pt, done ? t : z * Math.pow(t / z, 0.22));
+  ZOOM_EASE.raf = done ? 0 : requestAnimationFrame(zoomStep);
+}
 function fit() {
+  if (ZOOM_EASE.raf) { cancelAnimationFrame(ZOOM_EASE.raf); ZOOM_EASE.raf = 0; }
   const s = view.viewSize;
   view.zoom = Math.max(0.05, Math.min((s.width - 80) / ART_W, (s.height - 80) / ART_H));
   view.center = new Point(ART_W / 2, ART_H / 2);
@@ -2233,7 +2253,7 @@ canvas.addEventListener('dblclick', e => {
 });
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
-  if (e.ctrlKey || e.metaKey) zoomAt(toProject(e), view.zoom * Math.exp(-e.deltaY * 0.01));
+  if (e.ctrlKey || e.metaKey) zoomSmooth(toProject(e), wheelZoomFactor(e));
   else { view.center = view.center.add(new Point(e.deltaX, e.deltaY).divide(view.zoom)); drawOverlay(); }
 }, { passive: false });
 // right-click menu on the canvas: group, masks, arrange …
@@ -3293,8 +3313,8 @@ $('#bDupLayer').onclick = () => duplicateLayer();
 $('#bDelLayer').onclick = () => deleteLayer();
 $('#bGroup').onclick = group; $('#bUngroup').onclick = ungroup; $('#bDup').onclick = duplicate; $('#bDel').onclick = deleteSel;
 $('#bUndo').onclick = undo; $('#bRedo').onclick = redo;
-$('#bZoomIn').onclick = () => zoomAt(view.center, view.zoom * 1.25);
-$('#bZoomOut').onclick = () => zoomAt(view.center, view.zoom / 1.25);
+$('#bZoomIn').onclick = () => zoomSmooth(view.center, 1.15);
+$('#bZoomOut').onclick = () => zoomSmooth(view.center, 1 / 1.15);
 $('#bFit').onclick = fit;
 $('#swFill').onclick = () => $('#fillColor').click();
 $('#swStroke').onclick = () => $('#strokeColor').click();
@@ -3528,8 +3548,8 @@ window.addEventListener('keydown', e => {
     else if (e.code === 'BracketRight') { e.preventDefault(); arrange(e.shiftKey ? 'front' : 'forward'); }
     else if (e.code === 'BracketLeft') { e.preventDefault(); arrange(e.shiftKey ? 'back' : 'backward'); }
     else if (e.code === 'Digit7') { e.preventDefault(); e.altKey ? releaseMasks() : makeMask('clip'); }
-    else if (k === '=' || k === '+') { e.preventDefault(); zoomAt(view.center, view.zoom * 1.25); }
-    else if (k === '-') { e.preventDefault(); zoomAt(view.center, view.zoom / 1.25); }
+    else if (k === '=' || k === '+') { e.preventDefault(); zoomSmooth(view.center, 1.15); }
+    else if (k === '-') { e.preventDefault(); zoomSmooth(view.center, 1 / 1.15); }
     else if (k === '0') { e.preventDefault(); fit(); }
     else if (e.key === "'") { e.preventDefault(); setGrid({ show: !GRID.show }); }
     else if (k === 'h') { e.preventDefault(); hideEdges = !hideEdges; drawOverlay(); toast(hideEdges ? 'Selection edges hidden — ⌘H to show' : 'Selection edges shown'); }
@@ -5563,12 +5583,24 @@ function refZoomAt(f, cx, cy) {
   RZ.x = cx - (cx - RZ.x) * z1 / z0; RZ.y = cy - (cy - RZ.y) * z1 / z0; RZ.z = z1;
   refApplyZoom();
 }
-function refFit() { RZ.z = 1; RZ.x = 0; RZ.y = 0; refApplyZoom(); }
+const REF_EASE = { target: 1, cx: 0, cy: 0, raf: 0 };
+function refZoomSmooth(f, cx, cy) {
+  if (cx == null) { cx = refBody.clientWidth / 2; cy = refBody.clientHeight / 2; }
+  const base = REF_EASE.raf ? REF_EASE.target : RZ.z;
+  REF_EASE.target = Math.max(1, Math.min(32, base * f)); REF_EASE.cx = cx; REF_EASE.cy = cy;
+  if (!REF_EASE.raf) REF_EASE.raf = requestAnimationFrame(refZoomStep);
+}
+function refZoomStep() {
+  const z = RZ.z, t = REF_EASE.target, done = Math.abs(Math.log(t / z)) < 0.003;
+  refZoomAt((done ? t : z * Math.pow(t / z, 0.22)) / z, REF_EASE.cx, REF_EASE.cy);
+  REF_EASE.raf = done ? 0 : requestAnimationFrame(refZoomStep);
+}
+function refFit() { if (REF_EASE.raf) { cancelAnimationFrame(REF_EASE.raf); REF_EASE.raf = 0; } RZ.z = 1; RZ.x = 0; RZ.y = 0; refApplyZoom(); }
 refBody.addEventListener('wheel', e => {
   if ($('#refImg').hidden) return;
   e.preventDefault();
   const r = refBody.getBoundingClientRect();
-  refZoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025)), e.clientX - r.left, e.clientY - r.top);
+  refZoomSmooth(wheelZoomFactor(e), e.clientX - r.left, e.clientY - r.top);
 }, { passive: false });
 let refPan = null;
 refBody.addEventListener('pointerdown', e => {
@@ -5592,8 +5624,8 @@ refBody.addEventListener('pointerup', e => {
 });
 refBody.addEventListener('pointercancel', () => { refPan = null; refBody.classList.remove('panning'); });
 refBody.addEventListener('dblclick', e => { e.preventDefault(); refFit(); });
-$('#refZoomIn').onclick = () => refZoomAt(1.5);
-$('#refZoomOut').onclick = () => refZoomAt(1 / 1.5);
+$('#refZoomIn').onclick = () => refZoomSmooth(1.25);
+$('#refZoomOut').onclick = () => refZoomSmooth(1 / 1.25);
 $('#refZoomPct').onclick = refFit;
 new ResizeObserver(() => refApplyZoom()).observe(refBody);
 const refWin = $('#refWin');
