@@ -700,6 +700,7 @@
     <button class="tool" data-tool="direct" title="Direct Selection — edit points (A)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 3l14 8-6 1.6L10 19z"/></svg></button>
     <div class="tools-sep"></div>
     <button class="tool" data-tool="pen" title="Pen (P)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3l6 9-6 9-6-9z"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 3v7"/></svg></button>
+    <button class="tool" data-tool="pencil" title="Pencil (N) — drag to draw freehand; pick the tip in the right panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 4.5l4 4L9 19l-5 1 1-5z"/><path d="M13.5 6.5l4 4"/></svg></button>
     <button class="tool" data-tool="line" title="Line (\)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 19 19 5"/></svg></button>
     <button class="tool" data-tool="scissors" title="Scissors (C) — click an outline to cut it there; cut twice and delete a part to keep just a curve"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg></button>
     <button class="tool" data-tool="rect" title="Rectangle (M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="5" width="16" height="14" rx="1"/></svg></button>
@@ -808,6 +809,14 @@
   </main>
 
   <aside id="panel">
+    <section id="pencilSec" hidden>
+      <h3 title="Draws in the stroke colour (the fill colour when stroke is off). [ and ] change the size.">Pencil <small>[ ] size</small></h3>
+      <div class="row"><div class="seg sm" id="pcTip" style="margin:0;flex:1"><button data-t="round" title="Round tip: an even line">Round</button><button data-t="taper" title="Tapered: thin at both ends">Taper</button><button data-t="flat" title="Flat nib: thick and thin strokes, like a calligraphy pen">Flat</button><button data-t="square" title="Square tip">Square</button></div></div>
+      <div class="row"><label class="lbl">Size</label><input type="range" id="pcSize" min="0.5" max="80" step="0.5"><span class="val" id="pcSizeV"></span></div>
+      <div class="row" id="pcAngleRow"><label class="lbl" title="Angle of the flat nib">Angle</label><input type="range" id="pcAngle" min="0" max="180" step="1"><span class="val" id="pcAngleV"></span></div>
+      <div class="row"><label class="lbl" title="Steadies a shaky hand and gives smoother curves">Smooth</label><input type="range" id="pcSmooth" min="0" max="100" step="1"><span class="val" id="pcSmoothV"></span></div>
+      <div class="row"><label class="chk" title="With a stylus, pressing harder draws thicker"><input type="checkbox" id="pcPressure">Stylus pressure</label></div>
+    </section>
     <section id="appSec">
       <h3>Appearance <small id="selInfo"></small></h3>
       <div class="row"><label class="lbl">Fill</label><input type="color" id="fillColor"><input type="text" class="hex" id="fillHex" maxlength="7"><label class="none-tg" title="No fill"><input type="checkbox" id="fillNone">∅</label></div>
@@ -1403,6 +1412,8 @@ function drawOverlay() {
     new Path.Rectangle({ rectangle: marquee, strokeColor: ACC, strokeWidth: zz, dashArray: [4 * zz, 3 * zz], fillColor: new paper.Color(0.31, 0.49, 1, 0.08) });
   }
 
+  if (state.tool === 'pencil' && lastPointer && !drag) drawPencilTip(lastPointer, zz);
+
   if (state.tool === 'scissors' && scissorsHover && scissorsHover.path.parent) {
     const c = scissorsHover.path.clone({ insert: false });
     c.fillColor = null; c.shadowColor = null; c.opacity = 1; c.dashArray = null; c.strokeColor = ACC; c.strokeWidth = 1.5 * zz;
@@ -1491,6 +1502,138 @@ function pathsOf(item) {
   if (item instanceof Path) return [item];
   return item.getItems({ class: Path });
 }
+
+// ---------- Pencil: freehand drawing with a changeable tip ----------
+// Round / Square tips (without stylus pressure) draw an ordinary stroked path you can edit; Taper, Flat and pressure
+// strokes are drawn as a filled outline, since their width changes along the line.
+const PENCIL = { tip: 'round', size: 4, angle: 45, smooth: 50, pressure: true };
+try { const sv = JSON.parse(localStorage.getItem('vectra-pencil') || '{}'); for (const k of Object.keys(PENCIL)) if (sv[k] !== undefined) PENCIL[k] = sv[k]; } catch (e) {}
+const savePencil = () => { try { localStorage.setItem('vectra-pencil', JSON.stringify(PENCIL)); } catch (e) {} };
+let pencil = null;   // the stroke being drawn: { pts: [{ p, m }], last, item, press }
+const pencilInk = () => state.strokeNone ? (state.fillNone ? '#1b1f2a' : state.fill) : state.stroke;
+const pressMult = e => (e && e.pointerType === 'pen' && e.pressure > 0) ? Math.max(0.1, Math.min(2, e.pressure * 2)) : 1;   // a normal press = the set size
+function pencilDown(p, e) {
+  if (!canDraw()) return;
+  const press = PENCIL.pressure && e && e.pointerType === 'pen';
+  pencil = { pts: [{ p, m: press ? pressMult(e) : 1 }], last: p, item: null, press };
+  drag = { type: 'pencil' };
+}
+function pencilMove(p, e) {
+  if (!pencil) return;
+  const evs = e && e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+  const list = evs.length > 1 ? evs.map(ev => ({ q: toProject(ev), ev })) : [{ q: p, ev: e }];
+  const a = 1 - (PENCIL.smooth / 100) * 0.85;   // steadier the higher Smooth is
+  for (const { q, ev } of list) {
+    const s = pencil.last.add(q.subtract(pencil.last).multiply(a));
+    if (s.getDistance(pencil.last) < 0.6 / view.zoom) continue;
+    pencil.pts.push({ p: s, m: pencil.press ? pressMult(ev) : 1 });
+    pencil.last = s;
+  }
+  pencilRebuild(false);
+}
+function pencilUp(p) {
+  if (!pencil) return;
+  if (pencil.pts.length > 1 && p && p.getDistance(pencil.last) > 0.6 / view.zoom) pencil.pts.push({ p, m: pencil.pts[pencil.pts.length - 1].m });
+  pencilRebuild(true);
+  const it = pencil.item;
+  pencil = null; drag = null;
+  if (it) { it.name = nameFor('Pencil'); selection = []; commit(); }
+}
+function pencilRebuild(final) {
+  if (pencil.item) pencil.item.remove();
+  pencil.item = buildPencilItem(pencil.pts, final, pencil.press);
+  if (pencil.item) drawLayer().addChild(pencil.item);
+}
+function buildPencilItem(pts, final, press) {
+  const ink = pencilInk(), size = Math.max(0.5, +PENCIL.size || 4), tip = PENCIL.tip;
+  if (pts.length < 2) {   // a click: one dot in the tip's shape
+    if (!final) return null;
+    const c = pts[0].p, r = size * pts[0].m / 2;
+    const dot = tip === 'square' ? new Path.Rectangle({ rectangle: new Rectangle(c.subtract(r), c.add(r)), insert: false })
+      : tip === 'flat' ? new Path({ segments: [c.add(new Point({ length: r, angle: PENCIL.angle })), c.subtract(new Point({ length: r, angle: PENCIL.angle }))], insert: false })
+      : new Path.Circle({ center: c, radius: Math.max(r, 0.25), insert: false });
+    if (tip === 'flat') { dot.strokeColor = ink; dot.strokeWidth = Math.max(1, size / 8); dot.strokeCap = 'round'; }
+    else { dot.fillColor = ink; dot.strokeColor = null; }
+    return dot;
+  }
+  const outline = tip === 'flat' || tip === 'taper' || press;
+  if (!outline) {
+    const path = new Path({ segments: pts.map(o => o.p), insert: false });
+    if (final) path.simplify(0.4 + PENCIL.smooth / 100 * 2.6);
+    path.fillColor = null; path.strokeColor = ink; path.strokeWidth = size;
+    path.strokeCap = tip === 'square' ? 'square' : 'round';
+    path.strokeJoin = tip === 'square' ? 'miter' : 'round';
+    return path;
+  }
+  // resample the centre line evenly, carrying the pressure along
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].p.getDistance(pts[i - 1].p));
+  const len = cum[cum.length - 1];
+  if (len < 0.01) return buildPencilItem([pts[0]], final, press);
+  const step = Math.max(0.4, Math.min(size / 4, len / 3)), S = [];
+  for (let s = 0, j = 0; ; s = Math.min(len, s + step)) {
+    while (j < pts.length - 2 && cum[j + 1] < s) j++;
+    const f = cum[j + 1] > cum[j] ? (s - cum[j]) / (cum[j + 1] - cum[j]) : 0;
+    S.push({ s, p: pts[j].p.add(pts[j + 1].p.subtract(pts[j].p).multiply(f)), m: pts[j].m + (pts[j + 1].m - pts[j].m) * f });
+    if (s >= len) break;
+  }
+  const L = Math.min(len * 0.45, size * 6), ease = x => Math.sin(Math.min(1, Math.max(0, x)) * Math.PI / 2);
+  const left = [], right = [];
+  const nib = new Point({ length: 1, angle: PENCIL.angle });
+  S.forEach((o, i) => {
+    let hw = size / 2 * o.m;
+    if (tip === 'taper') hw *= Math.max(0.04, Math.min(ease(o.s / L), final ? ease((len - o.s) / L) : 1));
+    let off;
+    if (tip === 'flat') off = nib.multiply(hw);
+    else {
+      const a = S[Math.max(0, i - 2)].p, b = S[Math.min(S.length - 1, i + 2)].p, t = b.subtract(a);
+      off = (t.isZero() ? new Point(0, 1) : new Point(-t.y, t.x).normalize()).multiply(hw);
+    }
+    o.hw = hw; left.push(o.p.add(off)); right.push(o.p.subtract(off));
+  });
+  const cap = (o, from, to) => {   // round end cap: half circle from one side to the other
+    const pts2 = [], a0 = from.subtract(o.p).angle, n = 8;
+    let da = to.subtract(o.p).angle - a0; if (da > 0) da -= 360;
+    for (let k = 1; k < n; k++) pts2.push(o.p.add(new Point({ length: o.hw, angle: a0 + da * k / n })));
+    return pts2;
+  };
+  const roundCaps = tip !== 'flat' && tip !== 'square';
+  const ring = [...left];
+  if (roundCaps) ring.push(...cap(S[S.length - 1], left[left.length - 1], right[right.length - 1]));
+  ring.push(...right.slice().reverse());
+  if (roundCaps) ring.push(...cap(S[0], right[0], left[0]));
+  const shape = new Path({ segments: ring, closed: true, insert: false });
+  if (final) shape.simplify(0.35);
+  shape.fillColor = ink; shape.strokeColor = null; shape.fillRule = 'nonzero';
+  return shape;
+}
+function drawPencilTip(at, zz) {
+  const size = Math.max(0.5, +PENCIL.size || 4), r = Math.max(size / 2, 1.5 * zz);
+  const look = { strokeColor: ACC, strokeWidth: zz, fillColor: null };
+  if (PENCIL.tip === 'square') new Path.Rectangle({ rectangle: new Rectangle(at.subtract(r), at.add(r)), ...look });
+  else if (PENCIL.tip === 'flat') new Path({ segments: [at.add(new Point({ length: r, angle: PENCIL.angle })), at.subtract(new Point({ length: r, angle: PENCIL.angle }))], ...look, strokeWidth: 2 * zz });
+  else new Path.Circle({ center: at, radius: r, ...look });
+}
+function syncPencilUI() {
+  $$('#pcTip button').forEach(b => b.classList.toggle('on', b.dataset.t === PENCIL.tip));
+  $('#pcSize').value = PENCIL.size; $('#pcSizeV').textContent = PENCIL.size + ' px';
+  $('#pcAngle').value = PENCIL.angle; $('#pcAngleV').textContent = PENCIL.angle + '°';
+  $('#pcSmooth').value = PENCIL.smooth; $('#pcSmoothV').textContent = PENCIL.smooth + '%';
+  $('#pcPressure').checked = PENCIL.pressure;
+  $('#pcAngleRow').hidden = PENCIL.tip !== 'flat';
+}
+function setPencil(patch) { Object.assign(PENCIL, patch); savePencil(); syncPencilUI(); drawOverlay(); }
+$$('#pcTip button').forEach(b => b.onclick = () => setPencil({ tip: b.dataset.t }));
+$('#pcSize').oninput = e => setPencil({ size: +e.target.value });
+$('#pcAngle').oninput = e => setPencil({ angle: +e.target.value });
+$('#pcSmooth').oninput = e => setPencil({ smooth: +e.target.value });
+$('#pcPressure').onchange = e => setPencil({ pressure: e.target.checked });
+// [ and ] change the pencil size, like a brush
+window.addEventListener('keydown', e => {
+  if (state.tool !== 'pencil' || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || textEdit) return;
+  if (e.key === '[' || e.key === ']') { e.preventDefault(); e.stopImmediatePropagation(); const s = +PENCIL.size; setPencil({ size: Math.max(0.5, Math.min(80, e.key === ']' ? s + Math.max(0.5, Math.round(s * 0.2 * 2) / 2) : s - Math.max(0.5, Math.round(s * 0.2 * 2) / 2))) }); }
+}, true);
+syncPencilUI();
 
 // ---------- Scissors: cut an outline at a point ----------
 function scissorsHit(p) {
@@ -1746,6 +1889,11 @@ const Tools = {
   polygon: shapeTool('polygon'),
   star: shapeTool('star'),
   line: shapeTool('line'),
+  pencil: {
+    down(p, e) { pencilDown(p, e); },
+    move(p, e) { pencilMove(p, e); },
+    up(p) { pencilUp(p); }
+  },
   scissors: {
     down(p) {
       const h = scissorsHit(p);
@@ -1856,6 +2004,7 @@ function setTool(t) {
   scissorsHover = null;
   if (t !== 'text' && typeof finishTextEdit === 'function') finishTextEdit();
   $('#shapeSec').hidden = !['rect', 'polygon', 'star'].includes(t);
+  $('#pencilSec').hidden = t !== 'pencil';
   hover = null;
   $$('.tool[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === t));
   baseCursor();
@@ -3226,7 +3375,7 @@ window.addEventListener('keydown', e => {
   if (e.shiftKey && k === 'x') { swapColors(); return; }
   if (e.shiftKey && k === 'm') { startBuilder(); return; }
   if (e.shiftKey && k === 'n') { addLayer(); return; }
-  const map = { g: 'gradient', t: 'text', i: 'eyedropper', v: 'select', a: 'direct', p: 'pen', '\\': 'line', m: 'rect', l: 'ellipse', y: 'polygon', k: 'star', h: 'hand', c: 'scissors' };
+  const map = { g: 'gradient', t: 'text', i: 'eyedropper', v: 'select', a: 'direct', p: 'pen', '\\': 'line', m: 'rect', l: 'ellipse', y: 'polygon', k: 'star', h: 'hand', c: 'scissors', n: 'pencil' };
   if (map[k] && !e.shiftKey && !e.altKey) setTool(map[k]);
 });
 window.addEventListener('keyup', e => { if (e.code === 'Space') { spaceDown = false; baseCursor(); } });
