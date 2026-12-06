@@ -813,7 +813,8 @@
           <label class="chk" title="Gradient tool drags lock to 0°, 90°, 180° and 270° (type any angle in ∠)"><input type="checkbox" id="gradSnap" checked>90°</label><button class="btn mini" id="gradRev" title="Reverse the gradient">⇄</button><button class="btn mini" id="gradDel" title="Remove the selected stop (or drag it down off the bar)">✕</button></div>
       </div>
       <div class="row"><label class="lbl">Stroke</label><input type="color" id="strokeColor"><input type="text" class="hex" id="strokeHex" maxlength="7"><label class="none-tg" title="No stroke"><input type="checkbox" id="strokeNone">∅</label></div>
-      <div class="row"><label class="field w" title="Stroke weight"><span>W</span><input type="number" id="strokeWidth" min="0" step="0.5"></label><input type="range" id="opacity" min="0" max="100" title="Opacity"><span id="opacityVal" class="val">100%</span></div>
+      <div class="row"><label class="field w" title="Stroke weight"><span>W</span><input type="number" id="strokeWidth" min="0" step="0.5"></label><input type="range" id="strokeWidthR" min="0" max="40" step="0.5" title="Stroke weight (type in W for more than 40)"><span id="strokeWidthV" class="val">2 px</span></div>
+      <div class="row"><label class="lbl" title="How see-through the object is">Opacity</label><input type="range" id="opacity" min="0" max="100" title="Opacity"><span id="opacityVal" class="val">100%</span></div>
       <div class="row"><label class="lbl" title="How this object mixes with what is under it">Blend</label><select id="objBlend"><option value="normal">Normal</option><option value="multiply">Multiply</option><option value="screen">Screen</option><option value="overlay">Overlay</option><option value="soft-light">Soft light</option><option value="hard-light">Hard light</option><option value="darken">Darken</option><option value="lighten">Lighten</option><option value="color-dodge">Color dodge</option><option value="color-burn">Color burn</option><option value="difference">Difference</option><option value="exclusion">Exclusion</option><option value="hue">Hue</option><option value="saturation">Saturation</option><option value="color">Color</option><option value="luminosity">Luminosity</option></select></div>
       <div class="row" id="blendAmtRow" hidden><label class="lbl" title="How strongly the blend mode applies (0% = Normal)">Amount</label><input type="range" id="blendAmt" min="0" max="100"><span id="blendAmtV" class="val">100%</span></div>
       <div class="row" style="margin:4px 0 0"><div class="swatches" id="swatches" style="flex:1;margin:0"></div><button class="btn mini" id="bInvertColors" title="Invert the fill and stroke colors of the selection">Invert</button></div>
@@ -2487,7 +2488,7 @@ function updateProps() {
   suppress = true;
   $('#fillColor').value = state.fill; $('#fillHex').value = state.fill; $('#fillNone').checked = state.fillNone;
   $('#strokeColor').value = state.stroke; $('#strokeHex').value = state.stroke; $('#strokeNone').checked = state.strokeNone;
-  $('#strokeWidth').value = +(+state.strokeWidth).toFixed(2);
+  syncStrokeWidthUI();
   const op = selection[0] ? Math.round(selection[0].opacity * 100) : 100;
   $('#opacity').value = op; $('#opacityVal').textContent = op + '%';
   $('#objBlend').value = selection[0] ? (selection[0].blendMode || 'normal') : 'normal';
@@ -2856,7 +2857,7 @@ function syncColorInputs() {
   suppress = true;
   $('#fillColor').value = state.fill; $('#fillHex').value = state.fill; $('#fillNone').checked = state.fillNone;
   $('#strokeColor').value = state.stroke; $('#strokeHex').value = state.stroke; $('#strokeNone').checked = state.strokeNone;
-  $('#strokeWidth').value = +(+state.strokeWidth).toFixed(2);
+  syncStrokeWidthUI();
   suppress = false;
   updateSwatches();
 }
@@ -2878,11 +2879,31 @@ $('#strokeNone').addEventListener('change', e => {
   applyToSelection(i => { i.strokeColor = state.strokeNone ? null : state.stroke; if (!state.strokeNone && !i.strokeWidth) i.strokeWidth = state.strokeWidth; });
   syncColorInputs(); if (selection.length) commit();
 });
-$('#strokeWidth').addEventListener('input', e => {
-  const w = Math.max(0, +e.target.value || 0); state.strokeWidth = w;
-  applyToSelection(i => i.strokeWidth = w);
-});
+function syncStrokeWidthUI() {
+  const w = +(+state.strokeWidth || 0).toFixed(2);
+  if (document.activeElement !== $('#strokeWidth')) $('#strokeWidth').value = w;
+  $('#strokeWidthR').value = Math.min(40, w);
+  $('#strokeWidthV').textContent = w + ' px';
+}
+// a width only shows with a stroke colour: shapes set to "no stroke" get the current stroke colour as soon as the width goes up
+function setStrokeWidth(w) {
+  w = Math.max(0, +w || 0); state.strokeWidth = w;
+  let turnedOn = false;
+  applyToSelection(i => {
+    i.strokeWidth = w;
+    if (w > 0 && !isRich(i) && !(i instanceof paper.Raster) && !hasStrokeColor(i)) { i.strokeColor = state.stroke; turnedOn = true; }
+  });
+  if (turnedOn || (w > 0 && !selection.length && state.strokeNone)) { state.strokeNone = false; $('#strokeNone').checked = false; updateSwatches(); }
+  syncStrokeWidthUI();
+}
+function hasStrokeColor(i) {
+  if (i instanceof Group) return i.children.length ? i.children.every(hasStrokeColor) : true;
+  return !!i.strokeColor;
+}
+$('#strokeWidth').addEventListener('input', e => setStrokeWidth(e.target.value));
 $('#strokeWidth').addEventListener('change', () => selection.length && commit());
+$('#strokeWidthR').addEventListener('input', e => setStrokeWidth(e.target.value));
+$('#strokeWidthR').addEventListener('change', () => selection.length && commit());
 $('#opacity').addEventListener('input', e => {
   const v = +e.target.value; $('#opacityVal').textContent = v + '%';
   applyToSelection(i => i.opacity = v / 100);
