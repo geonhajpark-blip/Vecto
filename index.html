@@ -187,9 +187,22 @@
   #fxBody input[type=color]{flex:none}
   #fxBody .btn.icon{flex:none;height:26px;width:26px}
   .lyr .lcolor.tex{background:repeating-linear-gradient(45deg,var(--muted) 0 1.5px,transparent 1.5px 3.5px);box-shadow:0 0 0 1px var(--muted)}
-  #refWin{position:absolute;top:12px;right:12px;width:280px;height:300px;min-width:230px;min-height:160px;overflow:visible;
+  #refWin{position:absolute;top:12px;right:12px;width:300px;height:300px;min-width:270px;min-height:160px;overflow:visible;
     background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.4);display:flex;flex-direction:column;z-index:6}
   #refWin[hidden]{display:none}
+  #refWin.full{position:fixed;inset:0!important;width:auto!important;height:auto!important;z-index:45;border:0;border-radius:0}
+  #refWin.full .rz{display:none}
+  #refWin.full>#refHead,#refWin.full>#refFoot{border-radius:0}
+  #refWin.full #refHead{cursor:default}
+  #refWin.all #refZoomOut,#refWin.all #refZoomPct,#refWin.all #refZoomIn{display:none}
+  #refHead button.on{color:var(--acc)}
+  #refGrid{position:absolute;inset:0;display:grid;gap:6px;padding:6px;overflow:auto;align-content:start}
+  #refGrid[hidden]{display:none}
+  #refGrid .tile{position:relative;min-width:0;min-height:0;border-radius:6px;background:rgba(0,0,0,.18)}
+  #refGrid .tile.on{box-shadow:0 0 0 2px var(--acc)}
+  #refGrid img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none}
+  #refGrid .x{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:5px;border:0;background:rgba(0,0,0,.65);color:#fff;display:none;place-items:center;cursor:pointer;padding:0;font:14px/1 inherit}
+  #refGrid .tile:hover .x{display:grid}
   #refWin .rz{position:absolute;z-index:3;touch-action:none}
   #refWin .rz.n,#refWin .rz.s{left:10px;right:10px;height:10px;cursor:ns-resize}
   #refWin .rz.e,#refWin .rz.w{top:10px;bottom:10px;width:10px;cursor:ew-resize}
@@ -842,14 +855,17 @@
         <button id="refZoomOut" title="Zoom out (scroll down)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/><path d="M7.5 10.5h6"/></svg></button>
         <button id="refZoomPct" title="Fit the whole image (or double-click it)">100%</button>
         <button id="refZoomIn" title="Zoom in (scroll up)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/><path d="M7.5 10.5h6M10.5 7.5v6"/></svg></button>
+        <button id="refAll" title="Show all images side by side (G)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg></button>
         <span style="width:6px"></span>
         <button id="refAdd" title="Add image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
         <button id="refDel" title="Remove image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+        <button id="refFull" title="Full screen (F) – Esc to leave"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
         <button id="refClose" title="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
       <div id="refBody">
         <img id="refImg" alt="" draggable="false" hidden>
-        <div id="refEmpty">Paste or drop images</div>
+        <div id="refGrid" hidden></div>
+        <div id="refEmpty">Click here, then paste (Ctrl+V) or drop images</div>
         <div id="refLoupe" hidden></div>
       </div>
       <div id="refFoot">
@@ -6045,6 +6061,15 @@ async function toDataURL(src, max = 2400) {
   c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
   return c.toDataURL(/png|gif|svg|webp/.test(src.slice(0, 30)) ? 'image/png' : 'image/jpeg', 0.92);
 }
+async function imagesFromClipboard(dt) {
+  const files = [...dt.items].filter(i => i.kind === 'file' && i.type.startsWith('image/')).map(i => i.getAsFile()).filter(Boolean);
+  if (files.length) return Promise.all(files.map(fileToDataURL));
+  const html = dt.getData('text/html') || '';
+  const urls = [...html.matchAll(/<img[^>]+src=["']([^"']+)["']/gi)].map(m => m[1].replace(/&amp;/g, '&'));
+  if (urls.length) return [...new Set(urls)];
+  const one = await imageFromClipboard(dt);
+  return one ? [one] : [];
+}
 async function imageFromClipboard(dt) {
   const file = [...dt.items].find(i => i.kind === 'file' && i.type.startsWith('image/'));
   if (file) return fileToDataURL(file.getAsFile());
@@ -6095,49 +6120,119 @@ Tools.eyedropper = {
 
 // ---------- Reference window ----------
 const REF_KEY = 'vectra-refs-v1';
-const ref = { list: [], cur: 0, hover: false, sample: null };
-function saveRefs() {
-  try { localStorage.setItem(REF_KEY, JSON.stringify({ list: ref.list, cur: ref.cur, open: !$('#refWin').hidden, box: refBox() })); }
-  catch (e) { toast('Reference too large to keep after reload'); }
+// the images themselves live in IndexedDB (room for many); window size, place and view stay in localStorage
+const ref = { list: [], cur: 0, hover: false, focus: false, view: 'one', full: false, sample: null };
+const refSamples = new Map();   // image src → 2D context for colour picking
+let refDbP = null;
+function refDb() {
+  return refDbP || (refDbP = new Promise((res, rej) => {
+    const r = indexedDB.open('vectra-refs', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(r.result); r.onerror = () => { refDbP = null; rej(r.error); };
+  }));
 }
-function refBox() { const w = $('#refWin'); return { l: w.offsetLeft, t: w.offsetTop, w: w.offsetWidth, h: w.offsetHeight }; }
+async function refKV(key, val) {
+  const db = await refDb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction('kv', val === undefined ? 'readonly' : 'readwrite'), st = tx.objectStore('kv');
+    const q = val === undefined ? st.get(key) : st.put(val, key);
+    tx.oncomplete = () => res(q.result); tx.onerror = () => rej(tx.error);
+  });
+}
+function saveRefs() {
+  try { localStorage.setItem(REF_KEY, JSON.stringify({ cur: ref.cur, open: !$('#refWin').hidden, box: refBox(), view: ref.view })); } catch (e) {}
+}
+function saveRefList() {
+  saveRefs();
+  refKV('list', ref.list.slice()).catch(() => toast('Couldn’t keep the reference images after reload'));
+}
+function refBox() { const w = $('#refWin'); return w.classList.contains('full') && w._box ? w._box : { l: w.offsetLeft, t: w.offsetTop, w: w.offsetWidth, h: w.offsetHeight }; }
+function refSample(img) {
+  if (!img || !img.complete || !img.naturalWidth) return null;
+  let s = refSamples.get(img.src);
+  if (!s) {
+    const c = mkCanvas(img.naturalWidth, img.naturalHeight);
+    s = c.getContext('2d', { willReadFrequently: true }); s.drawImage(img, 0, 0);
+    refSamples.set(img.src, s);
+  }
+  return s;
+}
+function refLayoutGrid() {
+  const g = $('#refGrid'); if (g.hidden) return;
+  const n = ref.list.length; if (!n) return;
+  const W = refBody.clientWidth - 12, H = refBody.clientHeight - 12, GAP = 6;
+  const imgs = [...g.querySelectorAll('img')].filter(i => i.naturalWidth);
+  const a = imgs.length ? imgs.reduce((t, i) => t + i.naturalWidth / i.naturalHeight, 0) / imgs.length : 4 / 3;
+  let best = { size: -1, c: 1, th: H };
+  for (let c = 1; c <= n; c++) {
+    const r = Math.ceil(n / c), tw = (W - (c - 1) * GAP) / c, th = (H - (r - 1) * GAP) / r;
+    const size = Math.min(tw, th * a);
+    if (size > best.size) best = { size, c, th };
+  }
+  g.style.gridTemplateColumns = `repeat(${best.c}, minmax(0, 1fr))`;
+  g.style.gridAutoRows = Math.max(90, best.th) + 'px';
+}
 function showRef() {
   const has = ref.list.length > 0;
-  ref.cur = Math.min(ref.cur, ref.list.length - 1);
+  ref.cur = Math.max(0, Math.min(ref.cur, ref.list.length - 1));
+  const all = has && ref.view === 'all';
+  $('#refWin').classList.toggle('all', all);
+  $('#refAll').classList.toggle('on', ref.view === 'all');
+  $('#refAll').disabled = ref.list.length < 2 && ref.view !== 'all';
   $('#refEmpty').hidden = has;
-  $('#refImg').hidden = !has;
+  $('#refImg').hidden = !has || all;
+  $('#refGrid').hidden = !all;
   $('#refDel').disabled = !has;
   ref.sample = null;
-  if (has) {
+  if (has && !all) {
     const img = $('#refImg');
-    img.onload = () => {
-      const c = mkCanvas(img.naturalWidth, img.naturalHeight);
-      c.getContext('2d').drawImage(img, 0, 0);
-      ref.sample = c.getContext('2d', { willReadFrequently: true });
-    };
     if (img.src !== ref.list[ref.cur]) { img.src = ref.list[ref.cur]; if (typeof refFit === 'function') refFit(); }
+  }
+  if (all) {
+    const g = $('#refGrid'); g.innerHTML = '';
+    ref.list.forEach((src, i) => {
+      const t = document.createElement('div'); t.className = 'tile' + (i === ref.cur ? ' on' : ''); t.dataset.i = i;
+      const im = document.createElement('img'); im.alt = ''; im.draggable = false; im.onload = refLayoutGrid; im.src = src;
+      const x = document.createElement('button'); x.className = 'x'; x.title = 'Remove image'; x.textContent = '×';
+      x.addEventListener('pointerdown', e => e.stopPropagation());
+      x.onclick = e => { e.stopPropagation(); refRemove(i); };
+      t.append(im, x); g.appendChild(t);
+    });
+    refLayoutGrid();
   }
   const th = $('#refThumbs'); th.innerHTML = '';
   ref.list.forEach((src, i) => {
     const b = document.createElement('button');
     b.className = i === ref.cur ? 'on' : ''; b.style.backgroundImage = `url("${src}")`;
-    b.onclick = () => { ref.cur = i; showRef(); saveRefs(); };
+    b.title = 'Show this image';
+    b.onclick = () => { ref.cur = i; ref.view = 'one'; showRef(); saveRefs(); };
     th.appendChild(b);
   });
+}
+function refRemove(i) {
+  const src = ref.list[i];
+  ref.list.splice(i, 1); if (!ref.list.includes(src)) refSamples.delete(src);
+  if (ref.cur >= i && ref.cur > 0) ref.cur--;
+  if (ref.list.length < 2) ref.view = 'one';
+  showRef(); saveRefList();
 }
 async function addRef(src) {
   try { src = await toDataURL(src, 1600); } catch (e) { return toast('Image blocked by its site — save it and drop the file'); }
   ref.list.push(src); ref.cur = ref.list.length - 1;
-  $('#refWin').hidden = false;
-  showRef(); saveRefs();
+  $('#refWin').hidden = false; $('#bRef').classList.add('active');
+  showRef(); saveRefList();
 }
+async function addRefs(srcs) { for (const s of srcs) await addRef(s); if (srcs.length > 1) toast(srcs.length + ' reference images added'); }
 function refPixel(e) {
-  const img = $('#refImg'); if (!ref.sample || img.hidden) return null;
+  let img = $('#refImg');
+  if (ref.view === 'all') { const el = document.elementFromPoint(e.clientX, e.clientY), t = el && el.closest && el.closest('#refGrid .tile'); img = t && t.querySelector('img'); }
+  if (!img || img.hidden) return null;
+  const smp = refSample(img); if (!smp) return null;
   const r = img.getBoundingClientRect(), nw = img.naturalWidth, nh = img.naturalHeight;
   const k = Math.min(r.width / nw, r.height / nh), dx = (r.width - nw * k) / 2, dy = (r.height - nh * k) / 2;
   const x = Math.floor((e.clientX - r.left - dx) / k), y = Math.floor((e.clientY - r.top - dy) / k);
   if (x < 0 || y < 0 || x >= nw || y >= nh) return null;
-  const d = ref.sample.getImageData(x, y, 1, 1).data;
+  const d = smp.getImageData(x, y, 1, 1).data;
   return new paper.Color(d[0] / 255, d[1] / 255, d[2] / 255).toCSS(true);
 }
 const refBody = $('#refBody'), loupe = $('#refLoupe');
@@ -6210,18 +6305,63 @@ refBody.addEventListener('pointerup', e => {
   const c = refPixel(e); if (c) pickColor(c, e.shiftKey);
 });
 refBody.addEventListener('pointercancel', () => { refPan = null; refBody.classList.remove('panning'); });
-refBody.addEventListener('dblclick', e => { e.preventDefault(); refFit(); });
+refBody.addEventListener('dblclick', e => {
+  e.preventDefault();
+  if (ref.view === 'all') {
+    const el = document.elementFromPoint(e.clientX, e.clientY), t = el && el.closest && el.closest('#refGrid .tile');
+    if (t) { ref.cur = +t.dataset.i; ref.view = 'one'; showRef(); saveRefs(); }
+    return;
+  }
+  refFit();
+});
 $('#refZoomIn').onclick = () => refZoomSmooth(1.25);
 $('#refZoomOut').onclick = () => refZoomSmooth(1 / 1.25);
 $('#refZoomPct').onclick = refFit;
-new ResizeObserver(() => refApplyZoom()).observe(refBody);
+new ResizeObserver(() => { refApplyZoom(); refLayoutGrid(); }).observe(refBody);
 const refWin = $('#refWin');
 refWin.addEventListener('pointerenter', () => ref.hover = true);
 refWin.addEventListener('pointerleave', () => ref.hover = false);
+document.addEventListener('pointerdown', e => { ref.focus = !!(e.target.closest && e.target.closest('#refWin')); }, true);
+function refFullSet(on) {
+  if (on === ref.full) return;
+  if (on) { refWin._box = refBox(); refWin.hidden = false; $('#bRef').classList.add('active'); }
+  ref.full = on; refWin.classList.toggle('full', on);
+  $('#refFull').classList.toggle('on', on);
+  $('#refFull').title = on ? 'Leave full screen (Esc)' : 'Full screen (F) – Esc to leave';
+  if (!on) refWin._box = null;
+  if (on) ref.focus = true;
+  showRef(); refApplyZoom();
+}
+function refViewToggle() {
+  if (ref.list.length < 2 && ref.view !== 'all') return toast('Add another image to see them side by side');
+  ref.view = ref.view === 'all' ? 'one' : 'all'; showRef(); saveRefs();
+}
+$('#refFull').onclick = () => refFullSet(!ref.full);
+$('#refAll').onclick = refViewToggle;
+$('#refHead').addEventListener('dblclick', e => { if (!e.target.closest('button')) refFullSet(!ref.full); });
+// keys while the reference window has focus: F full screen, G side by side, ←/→ next image, Esc leaves full screen
+window.addEventListener('keydown', e => {
+  if (refWin.hidden || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target.closest && e.target.closest('input, textarea, select')) return;
+  if (!(ref.full || ref.focus)) return;
+  const k = e.key.toLowerCase();
+  let used = true;
+  if (e.key === 'Escape' && ref.full) refFullSet(false);
+  else if (k === 'f') refFullSet(!ref.full);
+  else if (k === 'g') refViewToggle();
+  else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && ref.list.length > 1) {
+    ref.cur = (ref.cur + (e.key === 'ArrowRight' ? 1 : -1) + ref.list.length) % ref.list.length;
+    if (ref.view === 'all') ref.view = 'one';
+    showRef(); saveRefs();
+  }
+  else if (ref.full && (e.key === 'Delete' || e.key === 'Backspace') && ref.list.length && ref.view === 'one') refRemove(ref.cur);
+  else used = ref.full;   // in full screen, don't let other keys reach the hidden canvas
+  if (used) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
 // move the window by dragging anywhere on its header – over a button too: a press that moves more than a few
 // pixels drags the window instead of clicking the button
 $('#refHead').addEventListener('pointerdown', e => {
-  if (e.button !== 0) return;
+  if (e.button !== 0 || ref.full) return;
   const sx = e.clientX, sy = e.clientY, l0 = refWin.offsetLeft, t0 = refWin.offsetTop, onBtn = e.target.closest('button');
   let moving = !onBtn;
   const swallow = ce => { ce.stopPropagation(); ce.preventDefault(); };
@@ -6266,28 +6406,30 @@ refWin.querySelectorAll('.rz').forEach(h => h.addEventListener('pointerdown', e 
 }));
 new ResizeObserver(() => { if (!refWin.hidden) { clearTimeout(refWin._t); refWin._t = setTimeout(saveRefs, 300); } }).observe(refWin);
 $('#refAdd').onclick = () => $('#refFile').click();
-$('#refFile').addEventListener('change', async e => { for (const f of e.target.files) await addRef(await fileToDataURL(f)); e.target.value = ''; });
-$('#refDel').onclick = () => { ref.list.splice(ref.cur, 1); showRef(); saveRefs(); };
-$('#refClose').onclick = () => { refWin.hidden = true; $('#bRef').classList.remove('active'); saveRefs(); };
-$('#bRef').onclick = () => { refWin.hidden = !refWin.hidden; $('#bRef').classList.toggle('active', !refWin.hidden); if (!refWin.hidden) showRef(); saveRefs(); };
+$('#refFile').addEventListener('change', async e => { const fs = [...e.target.files]; e.target.value = ''; await addRefs(await Promise.all(fs.map(fileToDataURL))); });
+$('#refDel').onclick = () => { if (ref.list.length) refRemove(ref.cur); };
+$('#refClose').onclick = () => { refFullSet(false); refWin.hidden = true; ref.focus = false; $('#bRef').classList.remove('active'); saveRefs(); };
+$('#bRef').onclick = () => { if (!refWin.hidden) refFullSet(false); refWin.hidden = !refWin.hidden; ref.focus = !refWin.hidden; $('#bRef').classList.toggle('active', !refWin.hidden); if (!refWin.hidden) showRef(); saveRefs(); };
 refWin.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); refWin.classList.add('over'); });
 refWin.addEventListener('dragleave', () => refWin.classList.remove('over'));
 refWin.addEventListener('drop', async e => {
   e.preventDefault(); e.stopPropagation(); refWin.classList.remove('over');
   const files = [...e.dataTransfer.files].filter(f => f.type.startsWith('image/'));
-  if (files.length) { for (const f of files) await addRef(await fileToDataURL(f)); return; }
+  if (files.length) return addRefs(await Promise.all(files.map(fileToDataURL)));
   const src = await imageFromClipboard(e.dataTransfer); if (src) addRef(src);
 });
 try {
   const saved = JSON.parse(localStorage.getItem(REF_KEY) || 'null');
   if (saved) {
-    ref.list = saved.list || []; ref.cur = saved.cur || 0;
+    ref.cur = saved.cur || 0; ref.view = saved.view === 'all' ? 'all' : 'one';
+    if (Array.isArray(saved.list)) { ref.list = saved.list; saveRefList(); }   // older versions kept the images here
     if (saved.box) Object.assign(refWin.style, { left: saved.box.l + 'px', top: saved.box.t + 'px', width: saved.box.w + 'px', height: saved.box.h + 'px', right: 'auto' });
     refWin.hidden = !saved.open;
   }
 } catch (e) {}
 $('#bRef').classList.toggle('active', !refWin.hidden);
 showRef();
+if (!ref.list.length) refKV('list').then(l => { if (Array.isArray(l) && l.length && !ref.list.length) { ref.list = l; showRef(); } }).catch(() => {});
 
 // ---------- Clipboard ----------
 const CLIP_MARK = 'vectra-shapes';
@@ -6306,8 +6448,11 @@ document.addEventListener('paste', async e => {
   e.preventDefault();
   const dt = e.clipboardData;
   if ((dt.getData('text/plain') || '') === CLIP_MARK) return paste();
-  const src = await imageFromClipboard(dt);
-  if (src) return ref.hover && !refWin.hidden ? addRef(src) : placeImage(src);
+  const srcs = await imagesFromClipboard(dt);
+  if (srcs.length) {
+    if (!refWin.hidden && (ref.hover || ref.focus || ref.full)) return addRefs(srcs);
+    return void srcs.forEach((src, i) => placeImage(src, i ? (artboard.bounds.contains(view.center) ? view.center : artboard.bounds.center).add([i * 24, i * 24]) : undefined));
+  }
   if (clipboard.length) paste();
 });
 
