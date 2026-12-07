@@ -460,6 +460,16 @@
   #app.notl #timeline{display:none}
   #app.notl #afxLib{display:none}
   #bTimeline.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+  #cloudStat{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 9px;border-radius:6px;font-size:12px;color:var(--muted);white-space:nowrap;cursor:default;border:1px solid transparent}
+  #cloudStat svg{width:15px;height:15px;flex:none}
+  #cloudStat.saved{color:#3ecf8e}
+  #cloudStat.saving,#cloudStat.pending,#cloudStat.connecting{color:var(--text)}
+  #cloudStat.error{color:#ff6b6b;border-color:rgba(255,107,107,.35)}
+  #cloudStat.local,#cloudStat.off{color:var(--muted);border-color:var(--line)}
+  #askBox{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:rgba(0,0,0,.45)}
+  #askBox .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 18px 14px;width:min(380px,calc(100vw - 32px));box-shadow:0 18px 50px rgba(0,0,0,.5)}
+  #askBox p{margin:0 0 16px;line-height:1.5}
+  #askBox .row{display:flex;justify-content:flex-end;gap:8px}
   #timeline{position:relative;background:var(--panel);border-top:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
   #tlGrip{position:absolute;left:0;right:0;top:-4px;height:7px;cursor:ns-resize;z-index:2}
   #tlBar{display:flex;align-items:center;gap:4px;padding:5px 8px;border-bottom:1px solid var(--line);flex:none;min-width:0}
@@ -723,6 +733,7 @@
     <button class="btn icon" id="bZoomIn" title="Zoom in (⌘+)">+</button>
     <button class="btn" id="bFit" title="Fit artboard (⌘0)">Fit</button>
     <div class="sep"></div>
+    <span id="cloudStat" class="local"></span>
     <button class="btn" id="bTimeline" title="Show / hide sound &amp; video (timeline, sounds, video export)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;vertical-align:-3px;margin-right:4px"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg>Sound &amp; Video</button>
     <button class="btn icon" id="bLeft" title="Show / hide objects panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
     <button class="btn icon" id="bPanel" title="Show / hide panel (Tab)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
@@ -1222,6 +1233,8 @@ let spaceDown = false;
 let lastPointer = null;
 let clipboard = [];
 const pen = { path: null, base: 0, redo: [] };
+// cloud save state (see Cloud save below)
+const CLOUD = { on: false, db: null, assets: null, coll: null, dirty: new Set(), timer: 0, busy: false, state: 'local', meta: {}, retry: 0 };
 // Mirror mode: a line splits the canvas; what you draw on one side is copied, flipped, to the other side
 const MIRROR = { on: false, a: null, b: null, side: 1, skip: new Set(), known: new Set(), initKey: new Map(), prevTool: 'select', placeA: null, placeB: null };   // base: points the path already had (continuing an existing line)
 const counters = {};
@@ -1346,6 +1359,7 @@ const curDoc = () => DOCS.list.find(d => d.id === DOCS.cur) || DOCS.list[0];
 const docName = () => (curDoc().name || 'artwork').replace(/[\\/:*?"<>|]+/g, '-');
 function saveDocList() { try { localStorage.setItem(DOCS_KEY, JSON.stringify({ list: DOCS.list.map(d => ({ id: d.id, name: d.name, emb: d.emb })), cur: DOCS.cur })); } catch (e) {} }
 function saveDocLocal() {
+  cloudMark(DOCS.cur);
   try { localStorage.setItem(docKey(DOCS.cur), history[hIndex]); }
   catch (e) { if (!saveDocLocal.warned) { saveDocLocal.warned = true; toast('Browser storage is full: use Save project (⌘S) to keep this work'); } }
 }
@@ -1387,11 +1401,14 @@ function newDoc(name) {
   enterDoc(id, true);
   return id;
 }
-function closeDoc(id) {
+async function closeDoc(id) {
   const d = DOCS.list.find(x => x.id === id); if (!d) return;
   const isCur = id === DOCS.cur;
   const empty = isCur ? !allObjects().length : false;
-  if (!empty && !confirm(`Close "${d.name}"? Its autosave in this browser is removed, so use Save project (⌘S) first if you want to keep it.`)) return;
+  const where = CLOUD.on ? 'It is deleted from your cloud saves too' : 'Its autosave in this browser is removed';
+  if (!empty && !(await askConfirm(`Close "${d.name}"? ${where}, so use Save project (⌘S) first if you want a copy.`, 'Close'))) return;
+  if (!DOCS.list.includes(d)) return;
+  cloudForget(id);
   try { localStorage.removeItem(docKey(id)); } catch (e) {}
   const i = DOCS.list.indexOf(d);
   DOCS.list.splice(i, 1);
@@ -1399,7 +1416,7 @@ function closeDoc(id) {
   if (isCur) enterDoc(DOCS.list[Math.min(i, DOCS.list.length - 1)].id);
   else { saveDocList(); renderTabs(); }
 }
-function renameDoc(id, name) { const d = DOCS.list.find(x => x.id === id); if (!d) return; d.name = (name || '').trim() || d.name; saveDocList(); renderTabs(); }
+function renameDoc(id, name) { const d = DOCS.list.find(x => x.id === id); if (!d) return; d.name = (name || '').trim() || d.name; saveDocList(); renderTabs(); cloudMark(id); }
 function renderTabs() {
   const box = $('#docTabs'); box.innerHTML = '';
   for (const d of DOCS.list) {
@@ -2245,6 +2262,148 @@ function setTool(t) {
   updateTextPanel();
   if (typeof updateMirrorUI === 'function' && $('#mirrorBar')) updateMirrorUI();
 }
+
+// ---------- In-page confirm (browser dialogs don't work everywhere) ----------
+function askConfirm(msg, okLabel = 'OK') {
+  return new Promise(res => {
+    const box = document.createElement('div'); box.id = 'askBox';
+    box.innerHTML = '<div class="card" role="dialog" aria-modal="true"><p></p><div class="row"><button class="btn" data-a="0">Cancel</button><button class="btn primary" data-a="1"></button></div></div>';
+    box.querySelector('p').textContent = msg; box.querySelector('[data-a="1"]').textContent = okLabel;
+    const done = ok => { box.remove(); window.removeEventListener('keydown', key, true); res(ok); };
+    const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); } else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); done(true); } };
+    box.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) done(b.dataset.a === '1'); else if (e.target === box) done(false); });
+    window.addEventListener('keydown', key, true);
+    document.body.appendChild(box); box.querySelector('[data-a="1"]').focus();
+  });
+}
+
+// ---------- Cloud save (when Vectra is opened as a page on claude.ai) ----------
+// Every project tab is saved to the signed-in person's own private space: the project file goes to the page's file
+// storage and a small private record (name, file id, time) to its database under data/users/<id>/. Opening the
+// page on any computer loads them all back as tabs. Outside claude.ai this is off and the browser autosave is used.
+const CLOUD_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10.5a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.4 9.1 4.5 4.5 0 0 0 7 18z"/></svg>';
+function setCloudState(st, detail) {
+  CLOUD.state = st;
+  const el = $('#cloudStat'); if (!el) return;
+  const T = {
+    local: ['Not in cloud', 'Open Vectra from its claude.ai link to save your work to your Claude account'],
+    connecting: ['Connecting…', 'Loading your projects from your Claude account'],
+    off: ['Cloud off', 'Sign in to Claude to save your work to your account'],
+    pending: ['Saving…', 'Changes are being saved to your Claude account'],
+    saving: ['Saving…', 'Changes are being saved to your Claude account'],
+    saved: ['Saved', 'All projects are saved to your Claude account – open this page on any computer to carry on'],
+    error: ['Not saved', 'Couldn’t save to your Claude account' + (detail ? ' (' + detail + ')' : '') + ' – retrying. Use Save project (⌘S) to keep a copy.'],
+  }[st] || ['', ''];
+  el.className = st; el.innerHTML = CLOUD_ICON; el.appendChild(document.createTextNode(T[0])); el.title = T[1];
+}
+function cloudMark(id) {
+  if (!id) return;
+  CLOUD.dirty.add(id);
+  if (!CLOUD.on) return;
+  if (CLOUD.state !== 'error') setCloudState('pending');
+  clearTimeout(CLOUD.timer); CLOUD.timer = setTimeout(cloudFlush, 2500);
+}
+function cloudForget(id) {
+  CLOUD.dirty.delete(id);
+  if (!CLOUD.on) return;
+  const old = CLOUD.meta[id] && CLOUD.meta[id].asset; delete CLOUD.meta[id];
+  CLOUD.coll.doc(id).delete().catch(() => {});
+  if (old) CLOUD.assets.delete(old).catch(() => {});
+}
+function docJSON(id) {
+  if (id === DOCS.cur) return history[hIndex];
+  const d = DOCS.list.find(x => x.id === id);
+  if (d && d.history) return d.history[d.hIndex];
+  try { return localStorage.getItem(docKey(id)); } catch (e) { return null; }
+}
+async function cloudFlush() {
+  if (!CLOUD.on || CLOUD.busy) return;
+  clearTimeout(CLOUD.timer);
+  CLOUD.busy = true; setCloudState('saving');
+  let id = null;
+  try {
+    while (CLOUD.dirty.size) {
+      id = CLOUD.dirty.values().next().value; CLOUD.dirty.delete(id);
+      const d = DOCS.list.find(x => x.id === id), json = d && docJSON(id);
+      if (!d || !json) continue;
+      const up = await CLOUD.assets.upload(new Blob([json], { type: 'application/json' }), { type: 'application/json' });
+      const old = CLOUD.meta[id] && CLOUD.meta[id].asset;
+      if (!DOCS.list.includes(d)) { CLOUD.assets.delete(up.id).catch(() => {}); continue; }   // closed meanwhile
+      await CLOUD.coll.doc(id).set({ name: d.name, asset: up.id, saved: Date.now(), order: DOCS.list.indexOf(d), bytes: up.sizeBytes });
+      CLOUD.meta[id] = { asset: up.id };
+      if (old && old !== up.id) CLOUD.assets.delete(old).catch(() => {});
+      id = null;
+    }
+    CLOUD.retry = 0;
+    setCloudState('saved');
+  } catch (e) {
+    if (id) CLOUD.dirty.add(id);
+    console.warn('cloud save', e);
+    const code = e && e.code;
+    setCloudState('error', code === 'quota_or_state' || code === 'quota_exceeded' ? 'storage full' : code === 'too_large' ? 'project over 20 MB' : code || '');
+    CLOUD.retry = Math.min(6, CLOUD.retry + 1);
+  } finally {
+    CLOUD.busy = false;
+    if (CLOUD.dirty.size) { clearTimeout(CLOUD.timer); CLOUD.timer = setTimeout(cloudFlush, CLOUD.state === 'error' ? 5000 * CLOUD.retry : 1500); }
+  }
+}
+async function cloudInit(bootLoaded) {
+  if (!(window.claude && typeof window.claude.use === 'function')) { setCloudState('local'); return; }
+  setCloudState('connecting');
+  const [db, user, assets] = await Promise.all(['db', 'user', 'assets'].map(n => window.claude.use(n).catch(() => null)));
+  let uid = null; try { uid = user ? await user.id() : null; } catch (e) {}
+  if (!db || !assets || !uid) { setCloudState('off'); return; }
+  CLOUD.db = db; CLOUD.assets = assets; CLOUD.coll = db.collection('data/users/' + uid);
+  const fetchText = async asset => { const r = await fetch('/_blob/' + asset); if (!r.ok) throw new Error('fetch ' + r.status); return r.text(); };
+  let rows = [];
+  try {
+    const snap = await CLOUD.coll.get();
+    rows = snap.docs.filter(x => x.exists).map(x => ({ id: x.id, ...x.data() })).filter(r => typeof r.asset === 'string').sort((a, b) => (a.order || 0) - (b.order || 0));
+  } catch (e) { console.warn(e); setCloudState('error', e && e.code); return; }
+  // tabs from this browser worth keeping: anything actually drawn here (not the untouched sample)
+  const drawnHere = d => { const h = d.id === DOCS.cur ? history : d.history; return !!(h && h.length > 1); };
+  const localKeep = DOCS.list.filter(d => rows.some(r => r.id === d.id) ? drawnHere(d) : (drawnHere(d) || d.id !== 'main' || bootLoaded));
+  let incoming = [];
+  if (rows.length) {
+    for (const r of rows) {
+      try { incoming.push({ id: r.id, name: r.name || 'Untitled', json: await fetchText(r.asset), asset: r.asset }); }
+      catch (e) {
+        // never risk overwriting or deleting saves we couldn't read: stay off and try again shortly
+        console.warn('cloud load', r.id, e);
+        setCloudState('error', 'couldn’t load your projects');
+        CLOUD.db = CLOUD.assets = CLOUD.coll = null;
+        setTimeout(() => cloudInit(bootLoaded).catch(() => {}), 8000);
+        return;
+      }
+    }
+  } else {
+    // first time on this account: start with the projects set up for it (if any)
+    try {
+      const st = await db.collection('starters').get();
+      const list = st.docs.filter(x => x.exists).map(x => ({ id: x.id, ...x.data() })).filter(r => typeof r.asset === 'string').sort((a, b) => (a.order || 0) - (b.order || 0));
+      for (const r of list) { try { incoming.push({ id: 's-' + r.id, name: r.name || r.id, json: await fetchText(r.asset), fresh: true }); } catch (e) { console.warn('starter', r.id, e); } }
+    } catch (e) {}
+  }
+  CLOUD.on = true;
+  if (incoming.length) {
+    leaveDoc();
+    const keep = localKeep.map(d => {
+      if (d.id === DOCS.cur) { d.history = history; d.hIndex = hIndex; }
+      if (incoming.some(x => x.id === d.id)) { d.id = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); d.name += ' (this computer)'; }   // same tab drawn in before the cloud copy arrived: keep both
+      return d;
+    });
+    DOCS.list = incoming.map(x => ({ id: x.id, name: x.name, history: [x.json], hIndex: 0 })).concat(keep.filter(d => !incoming.some(x => x.id === d.id)));
+    incoming.forEach(x => { if (x.asset) CLOUD.meta[x.id] = { asset: x.asset }; else CLOUD.dirty.add(x.id); });
+    keep.forEach(d => CLOUD.dirty.add(d.id));
+    const first = DOCS.list[0];
+    enterDoc(first.id); fit();
+  } else DOCS.list.forEach(d => { if (localKeep.includes(d) || DOCS.list.length === 1) CLOUD.dirty.add(d.id); });
+  saveDocList(); renderTabs();
+  if (CLOUD.dirty.size) cloudFlush(); else setCloudState('saved');
+  toast(rows.length ? 'Loaded ' + rows.length + ' project' + (rows.length > 1 ? 's' : '') + ' from your Claude account' : 'Saving to your Claude account');
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && CLOUD.on && CLOUD.dirty.size) cloudFlush(); });
+window.addEventListener('beforeunload', e => { if (CLOUD.on && (CLOUD.dirty.size || CLOUD.busy)) { cloudFlush(); e.preventDefault(); e.returnValue = ''; } });
 
 // ---------- Mirror mode ----------
 // Shapes drawn after the line is placed are the "sources"; each gets a locked, flipped copy (its twin) on the other side,
@@ -3297,7 +3456,7 @@ function addLayer() {
 function deleteLayer(L = activeLayer()) {
   if (builder.active) return;
   const n = L.children.length;
-  if (n && !confirm(`Delete "${L.name}" and its ${n} object${n > 1 ? 's' : ''}? (You can undo.)`)) return;
+  if (n && !confirm.__inPage) { askConfirm(`Delete "${L.name}" and its ${n} object${n > 1 ? 's' : ''}? (You can undo.)`, 'Delete').then(ok => { if (ok) { confirm.__inPage = true; try { deleteLayer(L); } finally { confirm.__inPage = false; } } }); return; }
   const below = L.previousSibling, above = L.nextSibling;
   selection = selection.filter(i => i.parent !== L);
   L.remove();
@@ -3780,6 +3939,14 @@ function buildSVG() {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${ART_W}" height="${ART_H}" viewBox="0 0 ${ART_W} ${ART_H}">${inner}</svg>`;
 }
 function download(blob, name) {
+  // as a claude.ai page, files are handed to the viewer through the downloads capability (plain links are blocked there)
+  if (window.claude && typeof window.claude.use === 'function') {
+    window.claude.use('downloads').then(dl => {
+      if (!dl) return toast('Saving files isn’t available here');
+      dl.save({ filename: name, data: blob }).catch(e => { if (!e || e.code !== 'declined') toast('Couldn’t save ' + name + (e && e.code ? ' (' + e.code + ')' : '')); });
+    }).catch(() => toast('Saving files isn’t available here'));
+    return;
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
@@ -10695,7 +10862,9 @@ fit();
 refresh();
 if (allScenes().length) load3D().then(() => { allScenes().forEach(render3D); n3Draw(); }).catch(() => {});
 // expose for debugging
-window.vectra = { get EXP() { return EXP; }, TL, setTime, animApply, toggleKeys, capture: animCapture, poseAt, render3D, newScene, allScenes, N3UI, openN3, n3Draw, setOrbit, orbitMove, get orbitDrag() { return orbitDrag; }, set orbitDrag(v) { orbitDrag = v; }, paper, artLayer, get selection() { return selection; }, set selection(v) { selection = v; refresh(); }, pathfinder, buildSVG, renderFx, EFFECTS, withDefaults, get crop() { return cropState; } };
+window.vectra = { get EXP() { return EXP; }, TL, setTime, animApply, toggleKeys, capture: animCapture, poseAt, render3D, newScene, allScenes, N3UI, openN3, n3Draw, setOrbit, orbitMove, get orbitDrag() { return orbitDrag; }, set orbitDrag(v) { orbitDrag = v; }, paper, artLayer, get selection() { return selection; }, set selection(v) { selection = v; refresh(); }, pathfinder, buildSVG, renderFx, EFFECTS, withDefaults, get crop() { return cropState; }, CLOUD, cloudFlush };
+setCloudState('local');
+cloudInit(loaded).catch(e => { console.warn('cloud', e); setCloudState('error', e && e.code); });
 })();
 </script>
 </body>
