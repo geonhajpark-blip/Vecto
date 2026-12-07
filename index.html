@@ -1340,11 +1340,11 @@ function restore(json) {
 // The first tab uses the original key, so work saved before tabs existed opens as it was.
 const DOCS_KEY = 'vectra-docs-v1';
 const DOCS = { list: [{ id: 'main', name: 'Untitled' }], cur: 'main' };
-try { const sv = JSON.parse(localStorage.getItem(DOCS_KEY) || 'null'); if (sv && Array.isArray(sv.list) && sv.list.length) { DOCS.list = sv.list.map(d => ({ id: d.id, name: d.name || 'Untitled' })); DOCS.cur = DOCS.list.some(d => d.id === sv.cur) ? sv.cur : DOCS.list[0].id; } } catch (e) {}
+try { const sv = JSON.parse(localStorage.getItem(DOCS_KEY) || 'null'); if (sv && Array.isArray(sv.list) && sv.list.length) { DOCS.list = sv.list.map(d => ({ id: d.id, name: d.name || 'Untitled', emb: d.emb })); DOCS.cur = DOCS.list.some(d => d.id === sv.cur) ? sv.cur : DOCS.list[0].id; } } catch (e) {}
 const docKey = id => id === 'main' ? STORE_KEY : STORE_KEY + ':' + id;
 const curDoc = () => DOCS.list.find(d => d.id === DOCS.cur) || DOCS.list[0];
 const docName = () => (curDoc().name || 'artwork').replace(/[\\/:*?"<>|]+/g, '-');
-function saveDocList() { try { localStorage.setItem(DOCS_KEY, JSON.stringify({ list: DOCS.list.map(d => ({ id: d.id, name: d.name })), cur: DOCS.cur })); } catch (e) {} }
+function saveDocList() { try { localStorage.setItem(DOCS_KEY, JSON.stringify({ list: DOCS.list.map(d => ({ id: d.id, name: d.name, emb: d.emb })), cur: DOCS.cur })); } catch (e) {} }
 function saveDocLocal() {
   try { localStorage.setItem(docKey(DOCS.cur), history[hIndex]); }
   catch (e) { if (!saveDocLocal.warned) { saveDocLocal.warned = true; toast('Browser storage is full: use Save project (⌘S) to keep this work'); } }
@@ -10671,6 +10671,25 @@ animApply(0);
 history = [snapshot()]; hIndex = 0;
 curDoc().history = history; curDoc().hIndex = 0;
 renderTabs();
+// A copy of Vectra with artwork built in (<script id="embeddedDoc">) opens that artwork in its own tab the first time
+// only. After that the tab autosaves like any other, so your changes are what you see next time – and whatever was
+// autosaved before stays in its own tab rather than being replaced.
+try {
+  const emb = document.getElementById('embeddedDoc');
+  if (emb) {
+    const name = emb.dataset.name || 'Artwork';
+    if (!DOCS.list.some(d => d.emb === name)) {
+      const json = JSON.parse(emb.textContent);
+      if (loaded && allObjects().length) {
+        if (/^Untitled/.test(curDoc().name)) renameDoc(DOCS.cur, 'Autosaved work');
+        newDoc(name);
+      } else renameDoc(DOCS.cur, name);
+      curDoc().emb = name;
+      restore(json); commit(); fit();
+      saveDocList(); renderTabs();
+    }
+  }
+} catch (e) { console.warn('embedded artwork', e); }
 setTool('select');
 fit();
 refresh();
