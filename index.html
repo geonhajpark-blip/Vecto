@@ -1480,6 +1480,7 @@ function tabForOpen(fname) {
   else renameDoc(DOCS.cur, fileBase(fname));
 }
 function undo() {
+  if (builder.active) { builderUndo(); return; }
   if (pen.path && !drag) {   // while drawing with the pen, undo takes back just the last point placed
     const p = pen.path;
     if (p.closed) { p.closed = false; pen.redo.push('close'); drawOverlay(); return; }
@@ -1502,6 +1503,7 @@ function redoPen() {
   pen.path.selected = true; drawOverlay(); return true;
 }
 function redo() {
+  if (builder.active) { builderRedo(); return; }
   if (pen.path && !drag) { redoPen(); return; }
   if (hIndex < history.length - 1) { hIndex++; restore(history[hIndex]); } }
 
@@ -2192,6 +2194,7 @@ const Tools = {
   builder: {
     down(p, e) {
       const pc = pieceAt(p);
+      builderSave();
       drag = { type: 'build', remove: e.altKey, group: builder.nextGroup++, touched: new Set(), first: pc, wasKept: pc && pc.kept };
       if (pc) this.touch(pc);
     },
@@ -2212,6 +2215,7 @@ const Tools = {
       // a plain click on an already-kept piece toggles it off
       if (drag && !drag.remove && drag.touched.size === 1 && drag.wasKept) { drag.first.kept = false; drag.first.group = 0; updateBuilder(); }
       drag = null;
+      builderSettle();
     }
   },
 };
@@ -3530,6 +3534,7 @@ function startBuilder() {
   if (parts.length < 2) return toast('Shapes don’t overlap');
 
   builder.active = true;
+  builder.hist = []; builder.redo = [];
   builder.originals = items;
   builder.nextGroup = 1;
   builder.hover = null;
@@ -3560,12 +3565,38 @@ function keepPiece(pc, group) {
   }
   pc.kept = true; pc.group = group;
 }
+// Shape Builder's own undo: each click / drag / "all-none-invert" is one step; ⌘Z takes back just that
+const builderState = () => JSON.stringify([builder.nextGroup, builder.pieces.map(p => p.kept ? p.group : 0)]);
+function builderSave() { builder.hist = builder.hist || []; builder.hist.push(builderState()); builder.redo = []; }
+function builderSettle() {   // a click that changed nothing isn't an undo step
+  const h = builder.hist || [], pieces = st => JSON.stringify(JSON.parse(st)[1]);
+  if (h.length && pieces(h[h.length - 1]) === pieces(builderState())) h.pop();
+  updateBuilder();
+}
+function builderLoad(st) {
+  const [ng, gs] = JSON.parse(st);
+  builder.nextGroup = ng;
+  builder.pieces.forEach((p, i) => { p.group = gs[i] || 0; p.kept = !!gs[i]; });
+  updateBuilder(); drawOverlay();
+}
+function builderUndo() {
+  const h = builder.hist || [];
+  if (!h.length) { cancelBuilder(); toast('Shape Builder closed'); return; }   // nothing picked yet: leave it
+  (builder.redo = builder.redo || []).push(builderState());
+  builderLoad(h.pop());
+}
+function builderRedo() {
+  const r = builder.redo || []; if (!r.length) return;
+  builder.hist.push(builderState());
+  builderLoad(r.pop());
+}
 function updateBuilder() {
   builder.pieces.forEach(pc => pc.item.opacity = pc.kept ? pc.base : pc.base * 0.22);
   const kept = builder.pieces.filter(p => p.kept);
   const shapes = new Set(kept.map(p => p.group)).size;
   $('#builderInfo').textContent = `${kept.length} of ${builder.pieces.length} pieces kept` + (shapes && shapes !== kept.length ? ` → ${shapes} shape${shapes > 1 ? 's' : ''}` : '');
   $('#bbApply').disabled = !kept.length;
+  $('#bUndo').disabled = false; $('#bRedo').disabled = !(builder.redo && builder.redo.length);
 }
 function teardownBuilder() {
   buildLayer.removeChildren();
@@ -3606,11 +3637,12 @@ function applyBuilder() {
 }
 function builderBulk(kind) {
   if (!builder.active) return;
+  builderSave();
   builder.pieces.forEach(pc => {
     const k = kind === 'all' ? true : kind === 'none' ? false : !pc.kept;
     pc.kept = k; pc.group = k ? builder.nextGroup++ : 0;
   });
-  updateBuilder(); drawOverlay();
+  builderSettle(); drawOverlay();
 }
 
 const PF_LABEL = { unite: 'Unite', minusFront: 'Minus Front', minusBack: 'Minus Back', intersect: 'Intersect', exclude: 'Exclude', divide: 'Divide', trim: 'Trim', merge: 'Merge', crop: 'Crop' };
@@ -4493,7 +4525,9 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Space') { e.preventDefault(); if (!spaceDown) { spaceDown = true; hover = null; setCursor('grab'); drawOverlay(); } return; }
   if (builder.active) {
     if (e.key === 'Enter') { e.preventDefault(); applyBuilder(); return; }
-    if (e.key === 'Escape' || (mod && k === 'z')) { e.preventDefault(); cancelBuilder(); return; }
+    if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? builderRedo() : builderUndo(); return; }
+    if (mod && k === 'y') { e.preventDefault(); builderRedo(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); cancelBuilder(); return; }
     if (mod && k === 'a') { e.preventDefault(); builderBulk('all'); return; }
     if (e.key === 'Delete' || e.key === 'Backspace' || e.key.startsWith('Arrow') || mod) { e.preventDefault(); return; }
   }
