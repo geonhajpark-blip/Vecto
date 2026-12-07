@@ -897,8 +897,9 @@
       <span id="mirrorInfo"></span>
       <div class="sep"></div>
       <button class="btn" id="mbAdd" title="Mirror the shapes that are selected now">Mirror selected</button>
-      <button class="btn" id="mbSwap" title="Draw on the other side of the line instead">Swap side</button>
-      <button class="btn" id="mbRedraw" title="Draw a new mirror line">New line</button>
+      <button class="btn" id="mbSwap" title="Draw on the other side of the (highlighted) line instead">Swap side</button>
+      <button class="btn" id="mbRedraw" title="Add another line of symmetry: across the first one gives 4-way symmetry, more lines through one point make a kaleidoscope">＋ Add line</button>
+      <button class="btn" id="mbRemove" title="Remove the highlighted line" hidden>Remove line</button>
       <button class="btn primary" id="mbDone" title="Turn mirror off – the copies become normal shapes (⇧Y)">Done ✓</button>
     </div>
   </main>
@@ -1259,7 +1260,7 @@ const pen = { path: null, base: 0, redo: [] };
 // cloud save state (see Cloud save below)
 const CLOUD = { on: false, db: null, assets: null, coll: null, dirty: new Set(), timer: 0, busy: false, state: 'local', meta: {}, retry: 0 };
 // Mirror mode: a line splits the canvas; what you draw on one side is copied, flipped, to the other side
-const MIRROR = { on: false, a: null, b: null, side: 1, skip: new Set(), known: new Set(), initKey: new Map(), prevTool: 'select', placeA: null, placeB: null };   // base: points the path already had (continuing an existing line)
+const MIRROR = { on: false, lines: [], cur: 0, skip: new Set(), known: new Set(), initKey: new Map(), prevTool: 'select', placeA: null, placeB: null };   // base: points the path already had (continuing an existing line)
 const counters = {};
 
 const byIndex = (a, b) => a.index - b.index;
@@ -1281,7 +1282,7 @@ const layers = () => artLayer.children.filter(isLayer);
 const allObjects = () => layers().flatMap(l => l.children);
 function layerOf(item) { const t = topLevel(item); return t ? t.parent : null; }
 const layerUsable = L => !!L && L.visible && !L.locked;
-const selectable = i => i.visible && !i.locked && layerUsable(i.parent);
+const selectable = i => i.visible && !i.locked && layerUsable(i.parent) && !(MIRROR.on && isMirrorTwin(i));
 const colorOf = item => (layerOf(item) && layerOf(item).data.color) || ACC;
 function makeLayer(name) {
   const g = new Group({ insert: false });
@@ -1372,6 +1373,7 @@ function restore(json) {
   applyBoardFromDoc();
   activeLyr = layers()[Math.min(idx, layers().length - 1)] || null;
   adoptLoose();
+  mirrorFreeStale();
   selection = []; directItem = null; hover = null;
   if (commit.animReady) { TL.sel.clear(); attachVideos(); animApply(TL.t); }
   refresh();
@@ -1929,14 +1931,14 @@ function cutPathAt(path, loc) {
 
 const Tools = {
   mirror: {   // drag out the mirror line
-    down(p) { MIRROR.placeA = snapPt(p); MIRROR.placeB = null; drag = { type: 'mirrorLine' }; },
+    down(p) { MIRROR.placeA = mirrorSnapCross(snapPt(p)) || snapPt(p); MIRROR.placeB = null; drag = { type: 'mirrorLine' }; },
     move(p, e) {
       if (!MIRROR.placeA || !drag) return;
       let q = snapPt(p); const v = q.subtract(MIRROR.placeA);
       if (!v.isZero()) {
         let ang = v.angle;
-        const snapTo = e && e.shiftKey ? 45 : 90, r = Math.round(ang / snapTo) * snapTo;
-        if (e && e.shiftKey || Math.abs(r - ang) < 3) ang = r;    // Shift: 45° steps; always clicks onto straight up/down/across
+        const snapTo = e && e.shiftKey ? 15 : 90, r = Math.round(ang / snapTo) * snapTo;
+        if (e && e.shiftKey || Math.abs(r - ang) < 3) ang = r;    // Shift: 15° steps; always clicks onto straight up/down/across
         q = MIRROR.placeA.add(new Point({ length: v.length, angle: ang }));
       }
       MIRROR.placeB = q;
@@ -1945,6 +1947,9 @@ const Tools = {
       this.move(p, e); drag = null;
       const a = MIRROR.placeA, b = MIRROR.placeB; MIRROR.placeA = MIRROR.placeB = null;
       if (!a || !b || a.getDistance(b) < 4 / view.zoom) { toast('Drag to draw the mirror line'); return; }
+      // an added line that nearly passes through where the other lines cross goes exactly through it
+      const X = MIRROR.on && mirrorCrossings().find(c => { const u = b.subtract(a).normalize(); return Math.abs(c.subtract(a).dot(new Point(-u.y, u.x))) < 14 / view.zoom; });
+      if (X) { const u = b.subtract(a).normalize(), off = X.subtract(a).dot(new Point(-u.y, u.x)), sh = new Point(-u.y, u.x).multiply(off); mirrorStart(a.add(sh), b.add(sh)); return; }
       mirrorStart(a, b);
     },
   },
@@ -2464,22 +2469,58 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('beforeunload', e => { if (CLOUD.on && (CLOUD.dirty.size || CLOUD.busy)) { cloudFlush(); e.preventDefault(); e.returnValue = ''; } });
 
 // ---------- Mirror mode ----------
-// Shapes drawn after the line is placed are the "sources"; each gets a locked, flipped copy (its twin) on the other side,
-// kept in step whenever anything changes. The pointer can't cross the line; a new shape that pokes over it is trimmed at
-// the line, and a moved one is stopped there. Turning mirror off frees the copies and joins halves that meet at the line.
-function mirrorDir() { return MIRROR.b.subtract(MIRROR.a).normalize(); }
-function mirrorNormal() { const u = mirrorDir(); return new Point(-u.y, u.x).multiply(MIRROR.side); }   // points into the drawing side
-function mirrorSide(p) { return p.subtract(MIRROR.a).dot(mirrorNormal()); }                           // > 0 on the drawing side
-function mirrorClamp(p) {
-  if (!MIRROR.on || state.tool === 'mirror' || !p) return p;
-  const d = mirrorSide(p);
-  return d >= 0 ? p : p.subtract(mirrorNormal().multiply(d));
-}
-function mirrorMatrix() {
-  const u = mirrorDir(), a = MIRROR.a;
+// One or more mirror lines. Shapes drawn on the clear side (inside every line's drawing side) are the "sources"; each
+// gets flipped copies (its twins) – one per reflection the lines make together (1 line: 1 copy, 2 crossing at 90°:
+// 3 copies, 3 through one point at 60°: 5 …) – kept in step whenever anything changes. The pointer can't cross a line;
+// a new shape that pokes over one is trimmed there, a moved one is stopped. The lines can be fine-tuned by dragging
+// their ● ends or ◆ middle. Turning mirror off frees the copies and joins pieces that meet at a line.
+const ML = () => MIRROR.lines;
+function lnDir(L) { return L.b.subtract(L.a).normalize(); }
+function lnNormal(L) { const u = lnDir(L); return new Point(-u.y, u.x).multiply(L.side); }   // points into the drawing side
+function lnSide(L, p) { return p.subtract(L.a).dot(lnNormal(L)); }                            // > 0 on the drawing side
+function lnMatrix(L) {
+  const u = lnDir(L), a = L.a;
   const r00 = 2 * u.x * u.x - 1, r01 = 2 * u.x * u.y, r11 = 2 * u.y * u.y - 1;
   return new paper.Matrix(r00, r01, r01, r11, a.x - (r00 * a.x + r01 * a.y), a.y - (r01 * a.x + r11 * a.y));
 }
+// compatibility: the first line
+function mirrorDir() { return lnDir(ML()[0]); }
+function mirrorNormal() { return lnNormal(ML()[0]); }
+function mirrorSide(p) { return Math.min(...ML().map(L => lnSide(L, p))); }
+function mirrorClamp(p) {
+  if (!MIRROR.on || state.tool === 'mirror' || !p || !ML().length) return p;
+  for (let k = 0; k < 12; k++) {          // step back over every line it crossed (a few rounds settle corners)
+    let moved = false;
+    for (const L of ML()) { const d = lnSide(L, p); if (d < 0) { p = p.subtract(lnNormal(L).multiply(d)); moved = true; } }
+    if (!moved) break;
+  }
+  return p;
+}
+// every flip/turn the lines make together, without the "do nothing" one
+const MIRROR_MAX = 31;
+function mirrorGroup() {
+  if (MIRROR._gKey === MIRROR._linesKey() && MIRROR._g) return MIRROR._g;
+  const gens = ML().map(lnMatrix);
+  // the same flip reached two ways differs only by rounding: compare with a tolerance
+  const same = (m, n) => Math.abs(m.a - n.a) < 1e-6 && Math.abs(m.b - n.b) < 1e-6 && Math.abs(m.c - n.c) < 1e-6 && Math.abs(m.d - n.d) < 1e-6 && Math.abs(m.tx - n.tx) < 0.01 && Math.abs(m.ty - n.ty) < 0.01;
+  const I = new paper.Matrix(), seen = [I];
+  let frontier = [I];
+  MIRROR.capped = false;
+  while (frontier.length && !MIRROR.capped) {
+    const next = [];
+    for (const m of frontier) for (const g of gens) {
+      const n = g.clone().append(m);
+      if (seen.some(x => same(x, n))) continue;
+      if (seen.length > MIRROR_MAX) { MIRROR.capped = true; break; }
+      seen.push(n); next.push(n);
+    }
+    frontier = next;
+  }
+  MIRROR._g = seen.slice(1); MIRROR._gKey = MIRROR._linesKey();
+  return MIRROR._g;
+}
+MIRROR._linesKey = () => ML().map(L => [L.a.x, L.a.y, L.b.x, L.b.y, L.side].map(v => Math.round(v * 1000)).join(',')).join('|');
+function mirrorMatrix() { return lnMatrix(ML()[0]); }
 const isMirrorTwin = it => !!(it && it.data && it.data.mirrorTwin);
 const isMirrorSource = it => MIRROR.on && it && it.parent && it.visible && !isMirrorTwin(it) && !isGuide(it) && (!(it.data.uid && MIRROR.skip.has(it.data.uid)) || !!it.data.mirrorSrc) && !!topLevel(it);   // mirrorSrc: an existing shape pulled into the mirror (kept in undo history)
 function mirrorSamples(it) {
@@ -2494,64 +2535,186 @@ function mirrorSamples(it) {
   }
   const b = it.bounds; return [b.topLeft, b.topRight, b.bottomLeft, b.bottomRight];
 }
-function mirrorPenetration(it) {   // how far the shape reaches over the line (0 if it doesn't)
-  let m = 0; for (const q of mirrorSamples(it)) m = Math.max(m, -mirrorSide(q)); return m;
+function lnPenetration(L, it) { let m = 0; for (const q of mirrorSamples(it)) m = Math.max(m, -lnSide(L, q)); return m; }
+function mirrorPenetration(it) { return Math.max(0, ...ML().map(L => lnPenetration(L, it))); }   // how far it reaches over a line
+function mirrorPushBack(items) {   // move shapes back to the drawing side of every line
+  for (let k = 0; k < 4; k++) {
+    let any = false;
+    for (const L of ML()) {
+      const pen = Math.max(0, ...items.map(i => lnPenetration(L, i)));
+      if (pen > 1e-6) { const back = lnNormal(L).multiply(pen); items.forEach(i => i.translate(back)); any = true; }
+    }
+    if (!any) break;
+  }
 }
 function mirrorHash(str) { let h = 0; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return h + ':' + str.length; }
-function mirrorKey(it) { return mirrorHash(it.exportJSON({ asString: true })) + '|' + MIRROR.a + MIRROR.b + MIRROR.side; }
-// trim a shape to the drawing side of the line; returns the item that replaces it
+function mirrorKey(it) { return mirrorHash(it.exportJSON({ asString: true })) + '|' + MIRROR._linesKey(); }
+// trim a shape to the drawing side of every line; returns the item that replaces it
 function mirrorTrim(it) {
-  const u = mirrorDir(), n = mirrorNormal(), L = 1e5, a = MIRROR.a;
-  const half = new Path({ segments: [a.add(u.multiply(L)), a.subtract(u.multiply(L)), a.subtract(u.multiply(L)).add(n.multiply(L)), a.add(u.multiply(L)).add(n.multiply(L))], closed: true, insert: false });
   const open = it instanceof Path && !it.closed;
-  let r; try { r = it.intersect(half, { insert: false, trace: !open }); } catch (e) { console.warn(e); return it; }
-  if (!r || emptyish(r) && !open) return it;
-  r = cleanGeo(r);
-  r.style = it.style; r.opacity = it.opacity; r.blendMode = it.blendMode; r.name = it.name;
-  r.data = JSON.parse(JSON.stringify(it.data || {}));
+  let r = it;
+  for (const L of ML()) {
+    if (lnPenetration(L, r) <= 0.01) continue;
+    const u = lnDir(L), n = lnNormal(L), BIG = 1e5, a = L.a;
+    const half = new Path({ segments: [a.add(u.multiply(BIG)), a.subtract(u.multiply(BIG)), a.subtract(u.multiply(BIG)).add(n.multiply(BIG)), a.add(u.multiply(BIG)).add(n.multiply(BIG))], closed: true, insert: false });
+    let x; try { x = r.intersect(half, { insert: false, trace: !open }); } catch (e) { console.warn(e); continue; }
+    if (!x || emptyish(x) && !open) continue;
+    x = cleanGeo(x);
+    x.style = it.style; x.opacity = it.opacity; x.blendMode = it.blendMode; x.name = it.name;
+    x.data = JSON.parse(JSON.stringify(it.data || {}));
+    if (r !== it) r.remove();
+    r = x;
+  }
+  if (r === it) return it;
   r.insertAbove(it); it.remove();
-  selection = selection.map(x => x === it ? r : x);
+  selection = selection.map(s => s === it ? r : s);
   return r;
+}
+function mirrorMakeTwins(src, key) {
+  const out = [];
+  mirrorGroup().forEach((m, gi) => {
+    const tw = src.clone();
+    tw.transform(m);
+    const d = JSON.parse(JSON.stringify(src.data || {})); delete d.uid; d.mirrorTwin = src.data.uid; d.mg = gi; d.mkey = key || mirrorKey(src);
+    tw.data = d; tw.locked = false; tw.name = (src.name || 'Shape') + ' (mirror' + (gi ? ' ' + (gi + 1) : '') + ')';
+    tw.selected = false; if (tw.children) tw.getItems({}).forEach(c => c.selected = false);
+    tw.insertAbove(src);
+    out.push(tw);
+  });
+  return out;
+}
+// rebuild every copy for the current lines, without trimming or pushing anything (used while adjusting a line)
+function mirrorRebuild() {
+  const tops = layers().flatMap(L => L.children.slice());
+  tops.filter(isMirrorTwin).forEach(t => t.remove());
+  for (const src of tops) if (src.parent && isMirrorSource(src) && src.data.uid && MIRROR.known.has(src.data.uid)) mirrorMakeTwins(src);
+}
+// copies left over from a mirror session that isn't running any more (undo past "Done", reload, another tab)
+// become normal, unlocked shapes
+function mirrorFreeStale() {
+  if (MIRROR.on) return;
+  for (const t of allObjects()) if (t.data && (t.data.mirrorTwin || t.data.mirrorSrc)) {
+    if (t.data.mirrorTwin) { t.locked = false; t.name = (t.name || 'Shape').replace(/ \(mirror( \d+)?\)/, ' copy'); }
+    delete t.data.mirrorTwin; delete t.data.mkey; delete t.data.mg; delete t.data.mirrorSrc;
+  }
+}
+// shapes now crossing a moved / added line stay as they are until you edit them
+function mirrorKeepPlaced() {
+  for (const it of layers().flatMap(L => L.children)) if (isMirrorSource(it) && it.data.uid && MIRROR.known.has(it.data.uid)) MIRROR.initKey.set(it.data.uid, mirrorKey(it));
+}
+// ---- adjusting a line: drag its ● ends or its ◆ middle with any tool
+function mirrorHandleAt(p) {
+  if (!MIRROR.on || state.tool === 'mirror' || !p) return null;
+  const tol = 9 / view.zoom;
+  for (let i = ML().length - 1; i >= 0; i--) {
+    const L = ML()[i], mid = L.a.add(L.b).divide(2);
+    if (p.getDistance(L.a) <= tol) return { i, h: 'a' };
+    if (p.getDistance(L.b) <= tol) return { i, h: 'b' };
+    if (p.getDistance(mid) <= tol) return { i, h: 'mid' };
+  }
+  return null;
+}
+function mirrorAxisDown(p) {
+  const H = mirrorHandleAt(p); if (!H) return false;
+  const L = ML()[H.i];
+  MIRROR.cur = H.i;
+  MIRROR.drag = { ...H, from: p, a0: L.a, b0: L.b, side0: L.side, u0: lnDir(L), raf: 0, moved: false };
+  setCursor('move'); updateMirrorUI();
+  return true;
+}
+function mirrorAxisMove(p, e) {
+  const D = MIRROR.drag, L = ML()[D.i], d = p.subtract(D.from);
+  let a = D.a0, b = D.b0;
+  const snap = (fixed, q) => {            // Shift: steps of 15°; otherwise it clicks onto straight up-down / across
+    const v = q.subtract(fixed); if (v.isZero()) return q;
+    let ang = v.angle;
+    if (e.shiftKey) ang = Math.round(ang / 15) * 15;
+    else { const r = Math.round(ang / 90) * 90; if (Math.abs(ang - r) < 2) ang = r; }
+    return fixed.add(new Point({ length: v.length, angle: ang }));
+  };
+  if (D.h === 'a') a = snap(b, D.a0.add(d));
+  else if (D.h === 'b') b = snap(a, D.b0.add(d));
+  else { a = D.a0.add(d); b = D.b0.add(d); }
+  if (a.getDistance(b) < 6 / view.zoom) return;
+  L.a = a; L.b = b;
+  L.side = lnDir(L).dot(D.u0) < 0 ? -D.side0 : D.side0;   // keep drawing on the same side
+  D.moved = true;
+  if (!D.raf) D.raf = requestAnimationFrame(() => { D.raf = 0; mirrorRebuild(); repaint(); drawOverlay(); });
+  drawOverlay();
+}
+function mirrorAxisUp() {
+  const D = MIRROR.drag; MIRROR.drag = null; baseCursor();
+  if (!D || !D.moved) return;
+  if (D.raf) cancelAnimationFrame(D.raf);
+  mirrorKeepPlaced();
+  mirrorRebuild();
+  commit();
+  if (MIRROR.capped) toast('These lines make a lot of copies — set the angle between them to 90°, 60°, 45° … (Shift snaps to 15° steps)');
 }
 function mirrorSync(live) {
   if (!MIRROR.on) return;
   const tops = layers().flatMap(L => L.children.slice());
   const twins = new Map(), sources = [];
   for (const it of tops) {
-    if (isMirrorTwin(it)) twins.set(it.data.mirrorTwin, it);
+    if (isMirrorTwin(it)) { const k = it.data.mirrorTwin; if (!twins.has(k)) twins.set(k, []); twins.get(k).push(it); }
     else if (isMirrorSource(it)) sources.push(it);
   }
-  const alive = new Set();
+  const G = mirrorGroup().length, alive = new Set();
   for (let src of sources) {
     if (live && src.data.uid && MIRROR.known.has(src.data.uid) && !selection.includes(src)) { alive.add(src.data.uid); continue; }
     const fresh = !src.data.uid || !MIRROR.known.has(src.data.uid);
     const untouched = src.data.uid && MIRROR.initKey.get(src.data.uid) === mirrorKey(src);   // already there and not edited since
     if (!live && !untouched && mirrorPenetration(src) > 0.01) {
-      if (fresh && isPathItem(src)) src = mirrorTrim(src);                       // a new shape is trimmed at the line
-      else { const pen = mirrorPenetration(src); src.translate(mirrorNormal().multiply(pen)); }   // an existing one is pushed back
+      if (fresh && isPathItem(src)) src = mirrorTrim(src);   // a new shape is trimmed at the lines
+      if (mirrorPenetration(src) > 0.01) mirrorPushBack([src]);   // an existing one is pushed back
     }
     const uid = ensureUid(src); alive.add(uid);
     if (!live) MIRROR.known.add(uid);
-    const key = mirrorKey(src), old = twins.get(uid);
-    if (old && old.data.mkey === key && old.parent === src.parent) continue;
-    if (old) old.remove();
-    const tw = src.clone();
-    tw.transform(mirrorMatrix());
-    const d = JSON.parse(JSON.stringify(src.data || {})); delete d.uid; d.mirrorTwin = uid; d.mkey = key;
-    tw.data = d; tw.locked = true; tw.name = (src.name || 'Shape') + ' (mirror)';
-    tw.selected = false; if (tw.children) tw.getItems({}).forEach(c => c.selected = false);
-    tw.insertAbove(src);
+    const key = mirrorKey(src), old = twins.get(uid) || [];
+    if (old.length === G && old.every(t => t.data.mkey === key && t.parent === src.parent)) continue;
+    old.forEach(t => t.remove());
+    mirrorMakeTwins(src, key);
   }
-  for (const [uid, tw] of twins) if (!alive.has(uid)) tw.remove();   // its shape was deleted (or grouped away)
+  for (const [uid, list] of twins) if (!alive.has(uid)) list.forEach(t => t.parent && t.remove());   // its shape was deleted (or grouped away)
+}
+// which side of a new line to draw on: the side where the shapes already mirrored are (else left / top)
+// where the mirror lines cross each other
+function mirrorCrossings() {
+  const out = [], Ls = ML();
+  for (let i = 0; i < Ls.length; i++) for (let j = i + 1; j < Ls.length; j++) {
+    const p = Ls[i].a, r = Ls[i].b.subtract(p), q = Ls[j].a, s2 = Ls[j].b.subtract(q);
+    const den = r.x * s2.y - r.y * s2.x; if (Math.abs(den) < 1e-9) continue;
+    const t = ((q.x - p.x) * s2.y - (q.y - p.y) * s2.x) / den;
+    out.push(p.add(r.multiply(t)));
+  }
+  return out;
+}
+function mirrorSnapCross(p) {
+  if (!MIRROR.on) return null;
+  let best = null, bd = 14 / view.zoom;
+  for (const c of mirrorCrossings()) { const d = c.getDistance(p); if (d < bd) { bd = d; best = c; } }
+  return best;
+}
+function mirrorPickSide(a, b) {
+  const L = { a, b, side: 1 };
+  const u = lnDir(L), n = new Point(-u.y, u.x);
+  let side = (Math.abs(u.y) >= Math.abs(u.x) ? n.x < 0 : n.y < 0) ? 1 : -1;
+  if (MIRROR.on) {
+    const srcs = layers().flatMap(G => G.children).filter(i => isMirrorSource(i) && i.data.uid && MIRROR.known.has(i.data.uid));
+    let score = 0; srcs.forEach(i => { score += Math.sign(i.bounds.center.subtract(a).dot(n)); });
+    if (score) side = score > 0 ? 1 : -1;
+  }
+  return side;
 }
 function mirrorStart(a, b) {
-  const redraw = MIRROR.on;
-  MIRROR.a = a; MIRROR.b = b;
-  // the drawing side: left of an up-and-down line, above an across one (Swap side flips it)
-  const u = b.subtract(a).normalize(), n = new Point(-u.y, u.x);
-  MIRROR.side = (Math.abs(u.y) >= Math.abs(u.x) ? n.x < 0 : n.y < 0) ? 1 : -1;
-  MIRROR.on = true;
-  if (!redraw) {
+  const adding = MIRROR.on;
+  const line = { a, b, side: mirrorPickSide(a, b) };
+  if (adding) {
+    MIRROR.lines.push(line); MIRROR.cur = MIRROR.lines.length - 1;
+    mirrorKeepPlaced();
+  } else {
+    MIRROR.lines = [line]; MIRROR.cur = 0;
+    MIRROR.on = true;
     // shapes already on the canvas are left alone – except the ones selected when mirror was turned on: those are
     // mirrored too, and stay exactly where they are (even across the line) until you edit them
     const all = layers().flatMap(L => L.children).filter(i => !isMirrorTwin(i));
@@ -2563,64 +2726,101 @@ function mirrorStart(a, b) {
     MIRROR.initKey = new Map(picked.map(i => [i.data.uid, mirrorKey(i)]));
     MIRROR.pending = null;
   }
-  if (redraw) for (const [u] of MIRROR.initKey) { const it = layers().flatMap(L => L.children).find(i => i.data.uid === u); if (it) MIRROR.initKey.set(u, mirrorKey(it)); }   // new line: keys change, items don't
   setTool(MIRROR.prevTool && MIRROR.prevTool !== 'mirror' ? MIRROR.prevTool : 'pen');
   updateMirrorUI();
-  if (redraw || MIRROR.initKey.size) commit(); else drawOverlay();
-  toast('Mirror on — draw on this side, it’s copied to the other');
+  if (adding) { mirrorRebuild(); commit(); } else if (MIRROR.initKey.size) commit(); else drawOverlay();
+  if (MIRROR.capped) toast('These lines make a lot of copies — set the angle between them to 90°, 60°, 45° … (drag a ● end; Shift snaps to 15°)');
+  else toast(adding ? `Line ${ML().length} added — ${mirrorGroup().length} copies of everything you draw` : 'Mirror on — draw on this side, it’s copied to the other');
+}
+function mirrorRemoveLine() {
+  if (!MIRROR.on) return;
+  if (ML().length < 2) { mirrorOff(); return; }
+  MIRROR.lines.splice(MIRROR.cur, 1); MIRROR.cur = ML().length - 1;
+  mirrorKeepPlaced(); mirrorRebuild(); updateMirrorUI(); commit();
+  toast('Line removed');
 }
 function mirrorOff() {
   if (!MIRROR.on) return;
   mirrorSync(false);
   MIRROR.on = false;
   const tops = layers().flatMap(L => L.children.slice());
-  const twins = new Map(tops.filter(isMirrorTwin).map(t => [t.data.mirrorTwin, t]));
-  const onLine = q => Math.abs(q.subtract(MIRROR.a).dot(new Point(-mirrorDir().y, mirrorDir().x))) < 0.05;
+  const twins = new Map();
+  tops.filter(isMirrorTwin).forEach(t => { const k = t.data.mirrorTwin; if (!twins.has(k)) twins.set(k, []); twins.get(k).push(t); });
+  const lines = ML().slice();
+  const onLine = q => lines.some(L => { const u = lnDir(L); return Math.abs(q.subtract(L.a).dot(new Point(-u.y, u.x))) < 0.05; });
   for (const src of tops) {
-    const tw = src.data && src.data.uid && twins.get(src.data.uid);
-    if (!tw || !src.parent) continue;
-    tw.locked = false; delete tw.data.mirrorTwin; delete tw.data.mkey;
-    // halves that meet at the line become one shape
+    const tws = src.data && src.data.uid && twins.get(src.data.uid);
+    if (!tws || !src.parent) continue;
+    tws.forEach(t => { t.locked = false; delete t.data.mirrorTwin; delete t.data.mkey; delete t.data.mg; t.name = (t.name || 'Shape').replace(/ \(mirror( \d+)?\)/, ' copy'); });
     try {
-      if (src instanceof Path && !src.closed && tw instanceof Path && !tw.closed && (onLine(src.firstSegment.point) || onLine(src.lastSegment.point))) {
-        const nm = src.name; src.join(tw, 0.05); src.name = nm; twins.delete(src.data.uid);
-      } else if (isPathItem(src) && isPathItem(tw) && (src.closed !== false) && mirrorSamples(src).some(onLine)) {
-        const u = unionAll([closedGeo(src), closedGeo(tw)]);
-        if (u && !emptyish(u) && (!(u instanceof CompoundPath) || u.children.length < (src.children ? src.children.length : 1) + (tw.children ? tw.children.length : 1))) {
-          copyLook(u, src); u.name = src.name; u.data.uid = src.data.uid; u.insertAbove(src); tw.remove(); src.remove();
-          selection = selection.filter(x => x !== src && x !== tw);
-        } else tw.name = tw.name.replace(' (mirror)', ' copy');
-      } else tw.name = tw.name.replace(' (mirror)', ' copy');
+      if (src instanceof Path && !src.closed) {
+        // open lines: chain the pieces whose ends meet at a line
+        let left = tws.filter(t => t instanceof Path && !t.closed), grew = true;
+        const nm = src.name;
+        while (grew && !src.closed) {
+          grew = false;
+          for (const t of left) {
+            const ends = [src.firstSegment.point, src.lastSegment.point], te = [t.firstSegment.point, t.lastSegment.point];
+            if (ends.some(e => onLine(e) && te.some(f => f.getDistance(e) < 0.05))) { src.join(t, 0.05); left = left.filter(x => x !== t); grew = true; break; }
+          }
+        }
+        src.name = nm;
+      } else if (isPathItem(src) && src.closed !== false && mirrorSamples(src).some(onLine)) {
+        const parts = [src, ...tws.filter(t => t.parent && isPathItem(t))];
+        const u = unionAll(parts.map(closedGeo));
+        const count = parts.reduce((n, p) => n + (p.children ? p.children.length : 1), 0);
+        if (u && !emptyish(u) && (!(u instanceof CompoundPath) || u.children.length < count)) {
+          copyLook(u, src); u.name = src.name; u.data.uid = src.data.uid; u.insertAbove(src);
+          parts.forEach(p => p.remove());
+          selection = selection.filter(x => !parts.includes(x));
+        }
+      }
     } catch (e) { console.warn(e); }
   }
-  for (const t of layers().flatMap(L => L.children)) if (t.data) delete t.data.mirrorSrc;
-  // any twin left without its source becomes a normal shape
-  for (const t of layers().flatMap(L => L.children)) if (isMirrorTwin(t)) { t.locked = false; delete t.data.mirrorTwin; delete t.data.mkey; }
+  // the rest become normal shapes
+  mirrorFreeStale();
   if (state.tool === 'mirror') setTool('select');
   updateMirrorUI();
   commit();
   toast('Mirror off');
 }
 function drawMirrorAxis(zz) {
-  let a = null, b = null, placing = state.tool === 'mirror' && MIRROR.placeA && MIRROR.placeB;
-  if (placing) { a = MIRROR.placeA; b = MIRROR.placeB; }
-  else if (MIRROR.on) { a = MIRROR.a; b = MIRROR.b; }
-  if (!a || !b || a.equals(b)) return;
-  const u = b.subtract(a).normalize(), L = 1e5;
-  if (MIRROR.on && !placing) {   // the copy side is lightly shaded
-    const n = mirrorNormal();
-    new Path({ segments: [a.add(u.multiply(L)), a.subtract(u.multiply(L)), a.subtract(u.multiply(L)).subtract(n.multiply(L)), a.add(u.multiply(L)).subtract(n.multiply(L))], closed: true, fillColor: new paper.Color(0.31, 0.49, 1, 0.05) });
+  const placing = state.tool === 'mirror' && MIRROR.placeA && MIRROR.placeB;
+  const BIG = 1e5;
+  const lines = MIRROR.on ? ML() : [];
+  // the copy sides are lightly shaded
+  for (const L of lines) {
+    const u = lnDir(L), n = lnNormal(L), a = L.a;
+    new Path({ segments: [a.add(u.multiply(BIG)), a.subtract(u.multiply(BIG)), a.subtract(u.multiply(BIG)).subtract(n.multiply(BIG)), a.add(u.multiply(BIG)).subtract(n.multiply(BIG))], closed: true, fillColor: new paper.Color(0.31, 0.49, 1, 0.05) });
   }
-  new Path.Line({ from: a.subtract(u.multiply(L)), to: a.add(u.multiply(L)), strokeColor: ACC, strokeWidth: 1.4 * zz, dashArray: [6 * zz, 4 * zz] });
-  if (placing) [a, b].forEach(q => new Path.Circle({ center: q, radius: 4 * zz, fillColor: '#fff', strokeColor: ACC, strokeWidth: 1.4 * zz }));
+  lines.forEach((L, i) => {
+    const u = lnDir(L), cur = i === MIRROR.cur && lines.length > 1;
+    new Path.Line({ from: L.a.subtract(u.multiply(BIG)), to: L.a.add(u.multiply(BIG)), strokeColor: ACC, strokeWidth: (cur ? 2 : 1.4) * zz, dashArray: [6 * zz, 4 * zz] });
+    if (state.tool !== 'mirror') {   // handles to fine-tune the line
+      [L.a, L.b].forEach(q => new Path.Circle({ center: q, radius: 5.5 * zz, fillColor: '#fff', strokeColor: ACC, strokeWidth: 1.6 * zz }));
+      const m = L.a.add(L.b).divide(2), r = 6.5 * zz;
+      new Path({ segments: [m.add([0, -r]), m.add([r, 0]), m.add([0, r]), m.add([-r, 0])], closed: true, fillColor: ACC, strokeColor: '#fff', strokeWidth: 1.2 * zz });
+    }
+  });
+  if (placing) {
+    const a = MIRROR.placeA, b = MIRROR.placeB;
+    if (a.equals(b)) return;
+    const u = b.subtract(a).normalize();
+    new Path.Line({ from: a.subtract(u.multiply(BIG)), to: a.add(u.multiply(BIG)), strokeColor: ACC, strokeWidth: 1.4 * zz, dashArray: [6 * zz, 4 * zz] });
+    [a, b].forEach(q => new Path.Circle({ center: q, radius: 4 * zz, fillColor: '#fff', strokeColor: ACC, strokeWidth: 1.4 * zz }));
+  }
 }
 function updateMirrorUI() {
+  const n = MIRROR.on ? ML().length : 0;
   $('#mirrorBar').classList.toggle('on', MIRROR.on || state.tool === 'mirror');
-  $('#mirrorInfo').textContent = MIRROR.on ? 'Draw on the clear side' : 'Drag on the canvas to draw the mirror line';
+  $('#mirrorInfo').textContent = state.tool === 'mirror' ? (MIRROR.on ? 'Drag on the canvas to add another mirror line' : 'Drag on the canvas to draw the mirror line')
+    : MIRROR.on ? (n > 1 ? `${n} lines · ` : '') + 'Draw on the clear side · drag a line’s ● ends or ◆ middle to adjust it' : '';
   $('#mbSwap').disabled = !MIRROR.on; $('#mbRedraw').disabled = !MIRROR.on; $('#mbAdd').hidden = !MIRROR.on;
+  $('#mbRemove').hidden = !MIRROR.on || n < 2;
   $('#bMirror').classList.toggle('active', MIRROR.on || state.tool === 'mirror');
 }
 function mirrorButton() {
+  if (MIRROR.on && state.tool === 'mirror') { setTool(MIRROR.prevTool && MIRROR.prevTool !== 'mirror' ? MIRROR.prevTool : 'select'); updateMirrorUI(); return; }   // cancel adding a line
   if (MIRROR.on) { mirrorOff(); return; }
   if (state.tool === 'mirror') { setTool(MIRROR.prevTool || 'select'); updateMirrorUI(); return; }
   if (pen.path) finishPen();
@@ -2655,6 +2855,7 @@ canvas.addEventListener('pointerdown', e => {
   }
   if (N3UI.orbit && e.button === 0) { orbitDown(e); return; }
   if (e.button !== 0) return;
+  if (MIRROR.on && !pen.path && mirrorAxisDown(toProject(e, true))) { drawOverlay(); return; }
   Tools[state.tool].down(p, e);
   drawOverlay();
 });
@@ -2674,10 +2875,13 @@ canvas.addEventListener('pointermove', e => {
   if (persp) { perspMove(p, e); return; }
   if (casState) { casMove(p, e); return; }
   if (N3UI.orbit) { if (orbitDrag) orbitMove(e); else setCursor('grab'); return; }
+  if (MIRROR.drag) { mirrorAxisMove(toProject(e, true), e); return; }
   Tools[state.tool].move(p, e);
+  if (MIRROR.on && !drag && !pen.path && mirrorHandleAt(toProject(e, true))) setCursor('move');
   drawOverlay();
 });
 function pointerEnd(e) {
+  if (MIRROR.drag) { mirrorAxisUp(); drawOverlay(); return; }
   if (drag && drag.type === 'pan') { drag = null; baseCursor(); return; }
   if (cropState) { cropDrag = null; return; }
   if (persp) { perspUp(); return; }
@@ -3570,9 +3774,10 @@ function moveSel(d) {
   let blocked = false;
   selection.forEach(i => { const f = axisFree(i, d); if (!f.equals(d)) blocked = true; if (!f.isZero()) i.translate(f); });
   if (MIRROR.on) {   // mirrored shapes stop at the mirror line
-    const pen = Math.max(0, ...selection.filter(isMirrorSource).map(mirrorPenetration));
-    const was = Math.max(0, ...selection.filter(isMirrorSource).map(i => { i.translate(d.negate()); const v = mirrorPenetration(i); i.translate(d); return v; }));
-    if (pen > 1e-6 && pen > was + 1e-6) { const back = mirrorNormal().multiply(pen); selection.filter(isMirrorSource).forEach(i => i.translate(back)); blocked = true; }
+    const srcs = selection.filter(isMirrorSource);
+    const pen = Math.max(0, ...srcs.map(mirrorPenetration));
+    const was = Math.max(0, ...srcs.map(i => { i.translate(d.negate()); const v = mirrorPenetration(i); i.translate(d); return v; }));
+    if (pen > 1e-6 && pen > was + 1e-6) { mirrorPushBack(srcs); blocked = true; }
   }
   return blocked;
 }
@@ -4025,8 +4230,14 @@ $('#mbAdd').onclick = () => {   // pull more existing shapes into the mirror whi
   commit();
   toast(picks.length + ' shape' + (picks.length > 1 ? 's' : '') + ' mirrored');
 };
-$('#mbSwap').onclick = () => { if (!MIRROR.on) return; MIRROR.side *= -1; toast('Now drawing on the other side'); drawOverlay(); };
-$('#mbRedraw').onclick = () => { if (!MIRROR.on) return; MIRROR.prevTool = state.tool; setTool('mirror'); updateMirrorUI(); toast('Drag a new mirror line'); };
+$('#mbSwap').onclick = () => {
+  if (!MIRROR.on) return;
+  const L = ML()[Math.min(MIRROR.cur, ML().length - 1)]; L.side *= -1;
+  mirrorKeepPlaced(); mirrorRebuild(); commit();
+  toast(ML().length > 1 ? 'Now drawing on the other side of the highlighted line' : 'Now drawing on the other side');
+};
+$('#mbRedraw').onclick = () => { if (!MIRROR.on) return; MIRROR.prevTool = state.tool; setTool('mirror'); updateMirrorUI(); toast('Drag another mirror line — e.g. across the first one for 4-way symmetry'); };
+$('#mbRemove').onclick = mirrorRemoveLine;
 $$('.pf').forEach(b => b.addEventListener('click', () => pathfinder(b.dataset.pf)));
 $('#bUnite').addEventListener('click', () => pathfinder('unite'));
 $('#bJoin').addEventListener('click', () => joinPoints());
@@ -11160,7 +11371,7 @@ fit();
 refresh();
 if (allScenes().length) load3D().then(() => { allScenes().forEach(render3D); n3Draw(); }).catch(() => {});
 // expose for debugging
-window.vectra = { get EXP() { return EXP; }, TL, setTime, animApply, toggleKeys, capture: animCapture, poseAt, render3D, newScene, allScenes, N3UI, openN3, n3Draw, setOrbit, orbitMove, get orbitDrag() { return orbitDrag; }, set orbitDrag(v) { orbitDrag = v; }, paper, artLayer, get selection() { return selection; }, set selection(v) { selection = v; refresh(); }, pathfinder, buildSVG, renderFx, EFFECTS, withDefaults, get crop() { return cropState; }, CLOUD, cloudFlush };
+window.vectra = { get EXP() { return EXP; }, TL, setTime, animApply, toggleKeys, capture: animCapture, poseAt, render3D, newScene, allScenes, N3UI, openN3, n3Draw, setOrbit, orbitMove, get orbitDrag() { return orbitDrag; }, set orbitDrag(v) { orbitDrag = v; }, paper, artLayer, get selection() { return selection; }, set selection(v) { selection = v; refresh(); }, pathfinder, buildSVG, renderFx, EFFECTS, withDefaults, get crop() { return cropState; }, CLOUD, cloudFlush, MIRROR };
 setCloudState('local');
 cloudInit(loaded).catch(e => { console.warn('cloud', e); setCloudState('error', e && e.code); });
 })();
