@@ -2871,11 +2871,23 @@ function duplicate() {
 }
 function copySel() { clipboard = selection.slice().sort(byIndex).map(i => i.clone({ insert: false })); }
 function cutSel() { copySel(); deleteSel(); }
+// where the mouse is on the canvas (null when it's over a panel or outside the window), for pasting at the cursor
+let pasteCursor = null;
+window.addEventListener('pointermove', e => { pasteCursor = e.target === canvas ? toProject(e, true) : null; }, { passive: true });
+document.addEventListener('pointerleave', () => { pasteCursor = null; });
+function pastePoint() { return pasteCursor ? mirrorClamp(pasteCursor) : null; }
 function paste() {
   if (!clipboard.length) return;
   if (!canDraw()) return;
-  selection = clipboard.map(c => { const n = c.clone({ insert: false }); drawLayer().addChild(n); n.translate([12, 12]); return n; });
-  clipboard = clipboard.map(c => { c.translate([12, 12]); return c; });
+  const at = pastePoint();
+  if (at) {   // centred on the mouse
+    const bb = clipboard.map(c => c.bounds).reduce((a, b) => a.unite(b));
+    const d = at.subtract(bb.center);
+    selection = clipboard.map(c => { const n = c.clone({ insert: false }); drawLayer().addChild(n); n.translate(d); return n; });
+  } else {    // mouse not on the canvas: a little down and right of the original, like before
+    selection = clipboard.map(c => { const n = c.clone({ insert: false }); drawLayer().addChild(n); n.translate([12, 12]); return n; });
+    clipboard = clipboard.map(c => { c.translate([12, 12]); return c; });
+  }
   setTool('select');
   commit();
 }
@@ -6581,7 +6593,8 @@ document.addEventListener('paste', async e => {
   const srcs = await imagesFromClipboard(dt);
   if (srcs.length) {
     if (!refWin.hidden && (ref.hover || ref.focus || ref.full)) return addRefs(srcs);
-    return void srcs.forEach((src, i) => placeImage(src, i ? (artboard.bounds.contains(view.center) ? view.center : artboard.bounds.center).add([i * 24, i * 24]) : undefined));
+    const at = pastePoint();
+    return void srcs.forEach((src, i) => placeImage(src, at ? at.add([i * 24, i * 24]) : i ? (artboard.bounds.contains(view.center) ? view.center : artboard.bounds.center).add([i * 24, i * 24]) : undefined));
   }
   if (clipboard.length) paste();
 });
