@@ -781,6 +781,8 @@
     <div class="tools-sep"></div>
     <button class="tool" id="bMirror" title="Mirror (⇧Y) — draw a line, and everything you draw is copied to the other side"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18" stroke-dasharray="2.2 2.2"/><path d="M9 7 4 17h5z"/><path d="M15 7l5 10h-5z" fill="currentColor" fill-opacity=".35"/></svg></button>
     <button class="tool" data-tool="builder" title="Shape Builder — click the pieces you want to keep (⇧M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="10" r="6"/><circle cx="15" cy="10" r="6"/><path d="M12 5.2a6 6 0 0 1 0 9.6a6 6 0 0 1 0-9.6z" fill="currentColor" stroke="none"/><path d="M17 16l4 4m-2.5-5.5L21 17" stroke-linecap="round"/></svg></button>
+    <button class="tool" id="bUnite" title="Unite (⇧⌘U) — merge the selected shapes into one"><svg viewBox="0 0 22 22"><path d="M2 2H14V8H20V20H8V14H2Z" fill="currentColor"/></svg></button>
+    <button class="tool" id="bJoin" title="Join points (⌘J) — connect two end points picked with Direct Selection (A, Shift-click the second), or join the selected lines into one / close a line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 19c3 0 4-3 5.2-5.5M21 5c-3 0-4 3-5.2 5.5"/><path d="M8.2 13.5l7.6-3" stroke-dasharray="2 2"/><circle cx="8.2" cy="13.5" r="2" fill="currentColor"/><circle cx="15.8" cy="10.5" r="2" fill="currentColor"/></svg></button>
     <button class="tool" data-tool="gradient" title="Gradient (G) — drag across a shape to set the direction"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><defs><linearGradient id="tgG" x1="0" x2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".05"/><stop offset="1" stop-color="currentColor"/></linearGradient></defs><rect x="3.5" y="5" width="17" height="14" rx="2" fill="url(#tgG)"/></svg></button>
     <button class="tool" data-tool="eyedropper" title="Eyedropper (I) — Shift: stroke"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5l4 4M17 3.5a2.1 2.1 0 0 1 3 3L18 8.5l-3-3z"/><path d="M15.5 7.5 6 17l-2 3 3-2 9.5-9.5"/></svg></button>
     <button class="tool" id="bRef" title="Reference images"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.8"/><path d="M21 16l-5-5-9 9"/></svg></button>
@@ -2049,7 +2051,7 @@ const Tools = {
       if (hit.type === 'segment') {
         const seg = hit.segment, path = seg.path;
         const owner = path.parent instanceof CompoundPath ? path.parent : path;
-        if (owner !== directItem) { project.deselectAll(); directItem = owner; }
+        if (owner !== directItem) { if (!e.shiftKey) project.deselectAll(); directItem = owner; }
         if (e.shiftKey) seg.selected = !seg.selected;
         else if (!seg.selected) { pathsOf(directItem).forEach(pp => pp.segments.forEach(s => s.selected = false)); seg.selected = true; }
         owner.selected = true;
@@ -2245,7 +2247,7 @@ function finishPen() {
 
 const HINTS = {
   select: 'Click to select · Shift-click to add · Drag handles to scale (Shift = proportional) · Alt-drag to duplicate',
-  direct: 'Drag anchor points or bezier handles · Shift-click to pick several points · Double-click a point to toggle smooth/corner · Double-click an edge to add a point · ⌫ deletes points',
+  direct: 'Drag anchor points or bezier handles · Shift-click to pick several points (on any line) · ⌘J joins two picked points · Double-click a point to toggle smooth/corner · Double-click an edge to add a point · ⌫ deletes points',
   pen: 'Click for corners, drag for curves · Click the first point to close · Enter / Esc to finish · On a selected path: click an edge to add a point, a point to delete it, an open end to continue',
   line: 'Drag to draw a line · Shift snaps to 45°',
   rect: 'Drag to draw · Shift = square · Alt = from center · Click for 100×100',
@@ -2700,6 +2702,9 @@ function openCtxMenu(x, y) {
     ['group', 'Group', '⌘G', n >= 1],
     ['ungroup', 'Ungroup', '⇧⌘G', groups],
     '-',
+    ['unite', 'Unite shapes', '⇧⌘U', selection.filter(isShapeForPathfinder).length >= 2],
+    ['join', 'Join points / lines', '⌘J', n >= 1 || (state.tool === 'direct' && !!directItem)],
+    '-',
     ['clip', mg ? 'Change to shape mask' : 'Shape mask', '⌘7', mg ? selection[0].data.mask.mode !== 'clip' : n >= 2],
     ['luma', mg ? 'Change to brightness mask' : 'Brightness mask', '', mg ? selection[0].data.mask.mode !== 'luma' : n >= 2],
     ['release', 'Release mask', '⌥⌘7', selection.some(isMaskGroup)],
@@ -2721,7 +2726,7 @@ function openCtxMenu(x, y) {
 $('#ctxMenu').addEventListener('click', e => {
   const b = e.target.closest('button[data-a]'); if (!b || b.disabled) return;
   $('#ctxMenu').hidden = true;
-  ({ group, ungroup, clip: () => makeMask('clip'), luma: () => makeMask('luma'), release: releaseMasks, dup: duplicate,
+  ({ group, ungroup, unite: () => pathfinder('unite'), join: joinPoints, clip: () => makeMask('clip'), luma: () => makeMask('luma'), release: releaseMasks, dup: duplicate,
      front: () => arrange('front'), back: () => arrange('back'), all: selectAll, del: deleteSel })[b.dataset.a]();
 });
 $('#ctxMenu').addEventListener('contextmenu', e => e.preventDefault());
@@ -2730,6 +2735,83 @@ window.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#ctxMenu
 window.addEventListener('blur', () => { $('#ctxMenu').hidden = true; });
 
 // ---------- Commands ----------
+// Join: two end points picked with Direct Selection become one path (merged into one point when they sit on top of
+// each other, otherwise connected by a straight line); a line's own two ends close it; whole open lines selected with
+// the Selection tool are chained into one at their nearest ends. Two points that aren't free ends get a new line between them.
+function joinPoints() {
+  const tol = 3 / view.zoom;
+  const isEnd = sg => !sg.path.closed && sg.path.segments.length > 0 && (sg === sg.path.firstSegment || sg === sg.path.lastSegment);
+  const free = pp => !(pp.parent instanceof CompoundPath) && !isMirrorTwin(topLevel(pp) || pp);
+  const glue = (a, b) => {          // a ends where b starts (both already turned that way)
+    const near = a.lastSegment.point.getDistance(b.firstSegment.point) <= tol;
+    if (near) b.firstSegment.point = a.lastSegment.point;
+    else { a.lastSegment.handleOut = new Point(0, 0); b.firstSegment.handleIn = new Point(0, 0); }
+    a.join(b, near ? 0.0001 : 0);
+    return near;
+  };
+  const closeUp = pp => {
+    const f = pp.firstSegment, l = pp.lastSegment;
+    if (f.point.getDistance(l.point) <= tol) { f.handleIn = l.handleIn; l.remove(); }
+    else { l.handleOut = new Point(0, 0); f.handleIn = new Point(0, 0); }
+    pp.closed = true;
+  };
+  const done = (item, msg) => {
+    if (state.tool === 'direct') { project.deselectAll(); directItem = item; item.selected = true; }
+    selection = [topLevel(item) || item];
+    commit(); toast(msg);
+  };
+
+  // 1) points picked with Direct Selection
+  if (state.tool === 'direct') {
+    const segs = project.getItems({ class: paper.Path }).filter(pp => pp.segments.length && !pp.segments.every(sg => sg.selected)).flatMap(pp => pp.segments.filter(sg => sg.selected));
+    if (segs.length === 2) {
+      let [a, b] = segs;
+      const pa = a.path, pb = b.path;
+      if (pa === pb && isEnd(a) && isEnd(b) && a !== b && free(pa)) { closeUp(pa); return done(pa, 'Line closed'); }
+      if (pa !== pb && isEnd(a) && isEnd(b) && free(pa) && free(pb)) {
+        if (a === pa.firstSegment && pa.segments.length > 1) pa.reverse();
+        if (b === pb.lastSegment && pb.segments.length > 1) pb.reverse();
+        const merged = glue(pa, pb);
+        return done(pa, merged ? 'Points joined into one' : 'Points connected');
+      }
+      // not two free ends: draw a straight line between them in the first path's stroke
+      const ln = new Path.Line({ from: a.point, to: b.point, insert: false });
+      ln.strokeColor = pa.strokeColor || state.stroke || '#1b1f2a';
+      ln.strokeWidth = pa.strokeWidth || 2; ln.strokeCap = 'round';
+      ln.name = nameFor('Line');
+      ln.insertAbove(topLevel(pa) || pa);
+      project.deselectAll(); directItem = ln; ln.fullySelected = true; selection = [ln];
+      commit(); toast('Line drawn between the points (only free end points can be joined into one path)');
+      return;
+    }
+    if (segs.length && segs.length !== 2) return toast('Pick exactly 2 points: click one, Shift-click the other');
+  }
+
+  // 2) whole lines selected
+  const lines = selection.filter(i => i instanceof paper.Path && !i.closed && i.segments.length > 1 && free(i)).sort(byIndex);
+  if (!lines.length) {
+    if (selection.some(isPathItem)) return toast('These shapes are already closed — use Unite (⇧⌘U) to merge shapes');
+    return toast('Pick 2 end points with Direct Selection (A), or select open lines');
+  }
+  if (lines.length === 1) { closeUp(lines[0]); return done(lines[0], 'Line closed'); }
+  const base = lines[0], rest = lines.slice(1);
+  let merged = 0;
+  while (rest.length) {
+    let best = null;
+    rest.forEach((r, i) => {
+      for (const [be, re] of [['last', 'first'], ['last', 'last'], ['first', 'first'], ['first', 'last']]) {
+        const d = base[be + 'Segment'].point.getDistance(r[re + 'Segment'].point);
+        if (!best || d < best.d) best = { d, i, be, re };
+      }
+    });
+    const r = rest.splice(best.i, 1)[0];
+    if (best.be === 'first') base.reverse();
+    if (best.re === 'last') r.reverse();
+    if (glue(base, r)) merged++;
+  }
+  if (!base.closed && base.firstSegment.point.getDistance(base.lastSegment.point) <= tol) closeUp(base);
+  done(base, lines.length + ' lines joined into one' + (base.closed ? ' closed shape' : ''));
+}
 function deleteSel() {
   if (state.tool === 'direct' && directItem) {
     let changed = false;
@@ -3892,6 +3974,8 @@ $('#mbAdd').onclick = () => {   // pull more existing shapes into the mirror whi
 $('#mbSwap').onclick = () => { if (!MIRROR.on) return; MIRROR.side *= -1; toast('Now drawing on the other side'); drawOverlay(); };
 $('#mbRedraw').onclick = () => { if (!MIRROR.on) return; MIRROR.prevTool = state.tool; setTool('mirror'); updateMirrorUI(); toast('Drag a new mirror line'); };
 $$('.pf').forEach(b => b.addEventListener('click', () => pathfinder(b.dataset.pf)));
+$('#bUnite').addEventListener('click', () => pathfinder('unite'));
+$('#bJoin').addEventListener('click', () => joinPoints());
 $$('[data-align]').forEach(b => b.addEventListener('click', () => align(b.dataset.align)));
 $$('[data-arr]').forEach(b => b.addEventListener('click', () => arrange(b.dataset.arr)));
 $('#bBuilder').onclick = startBuilder;
@@ -4142,6 +4226,8 @@ window.addEventListener('keydown', e => {
     if (k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
     else if (k === 'y') { e.preventDefault(); redo(); }
     else if (k === 'd') { e.preventDefault(); duplicate(); }
+    else if (k === 'j') { e.preventDefault(); joinPoints(); }
+    else if (k === 'u' && e.shiftKey) { e.preventDefault(); pathfinder('unite'); }
     else if (k === 'g') { e.preventDefault(); e.shiftKey ? ungroup() : group(); }
     else if (k === 'a') { e.preventDefault(); selectAll(); }
     else if (k === 's') { e.preventDefault(); saveProject(); }
