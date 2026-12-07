@@ -1159,7 +1159,7 @@
   <button id="bExportPng"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Export PNG</button>
   <button id="bExportVectra" title="The whole project, still editable: open it again with Open project…"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Export .vectra (editable project)</button>
   <input type="file" id="fileInput" accept=".svg,image/svg+xml" hidden>
-  <input type="file" id="projInput" accept=".vectra,application/json" hidden>
+  <input type="file" id="projInput" accept=".vectra,.json,application/json" hidden>
   <input type="file" id="placeInput" accept="image/*,video/*,audio/*,.mp4,.mov,.m4v,.webm,.mp3,.wav,.m4a" multiple hidden>
 </div>
 <div id="fontPop" hidden></div>
@@ -1466,7 +1466,7 @@ function renderTabs() {
   const on = box.querySelector('.dtab.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   document.title = curDoc().name + ' · Vectra';
 }
-const fileBase = n => (n || 'artwork').replace(/\.(vectra|json|svg)$/i, '') || 'artwork';
+const fileBase = n => (n || 'artwork').replace(/\.json$/i, '').replace(/\.(vectra|svg)$/i, '') || 'artwork';
 // opening a file: into the current tab when it is empty, otherwise into a new tab
 function tabForOpen(fname) {
   if (allObjects().length) newDoc(fileBase(fname));
@@ -2314,7 +2314,7 @@ function askFileName(what, ext) {
     const done = ok => {
       box.remove(); window.removeEventListener('keydown', key2, true);
       if (!ok) return res(null);
-      let n = inp.value.trim().replace(new RegExp('\\.' + ext + '$', 'i'), '').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'artwork';
+      let n = inp.value.trim().replace(new RegExp('\\.' + ext.replace('.', '\\.') + '$', 'i'), '').replace(ext.startsWith('vectra') ? /(\.vectra)?(\.json)?$/i : /$^/, '').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'artwork';
       LAST_NAME[key] = n;
       res(n + '.' + ext);
     };
@@ -4072,12 +4072,19 @@ function buildSVG() {
   finally { temp.forEach(r => r.remove()); hidden.forEach(([E, v]) => E.visible = v); scheduleFx(); }
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${ART_W}" height="${ART_H}" viewBox="0 0 ${ART_W} ${ART_H}">${inner}</svg>`;
 }
+const inClaude = () => !!(window.claude && typeof window.claude.use === 'function');
 function download(blob, name) {
   // as a claude.ai page, files are handed to the viewer through the downloads capability (plain links are blocked there)
   if (window.claude && typeof window.claude.use === 'function') {
     window.claude.use('downloads').then(dl => {
       if (!dl) return toast('Saving files isn’t available here');
-      dl.save({ filename: name, data: blob }).catch(e => { if (!e || e.code !== 'declined') toast('Couldn’t save ' + name + (e && e.code ? ' (' + e.code + ')' : '')); });
+      dl.save({ filename: name, data: blob }).catch(e => {
+        const code = e && e.code;
+        if (code === 'declined') return;
+        if (code === 'rejected_extension' || code === 'extension_not_enabled') return toast('This page on claude.ai can’t download “.' + name.split('.').pop() + '” files');
+        if (code === 'rate_limited') return toast('A save is already waiting for your OK – try again in a moment');
+        toast('Couldn’t save ' + name + (code ? ' (' + code + ')' : ''));
+      });
     }).catch(() => toast('Saving files isn’t available here'));
     return;
   }
@@ -4171,7 +4178,8 @@ async function saveProject() {
     if (b) media[id] = await blobToDataURL(b); else missing++;
   }
   const file = { format: 'vectra-project', version: 1, saved: new Date().toISOString(), doc: history[hIndex], media };
-  const name = await askFileName('project file', 'vectra'); if (!name) return;
+  // claude.ai pages may only download common file types, so there the project is saved as .vectra.json (it opens the same way)
+  const name = await askFileName('project file', inClaude() ? 'vectra.json' : 'vectra'); if (!name) return;
   download(new Blob([JSON.stringify(file)], { type: 'application/json' }), name);
   toast(missing ? `Project saved · ${missing} media file(s) were missing and are not included` : 'Project saved');
 }
