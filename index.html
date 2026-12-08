@@ -4800,6 +4800,14 @@ paper.Item.prototype.draw = function (ctx, param, psm) {
   const iso = (this === artLayer && KO.all) || KO.layers.has(this), op0 = this._opacity;
   if (iso && op0 >= 1) this._opacity = 0.9999;
   const clipped = this instanceof paper.Raster && applyCropClip(ctx, this);   // non-destructive image crop
+  // A see-through (opacity / blend mode) layer or group is first painted into a buffer as big as the whole item on
+  // screen – zoomed far in, tens of thousands of pixels, which made zooming crawl. Only the visible part is needed.
+  const buffered = (this._opacity < 1 || (this._blendMode && this._blendMode !== 'normal')) && param && param.offset && ctx && ctx.canvas;
+  if (buffered) {
+    const pr = param.pixelRatio || 1, vis = new Rectangle(param.offset.x - 2, param.offset.y - 2, ctx.canvas.width / pr + 4, ctx.canvas.height / pr + 4);
+    const own = paper.Item.prototype.getStrokeBounds.bind(this);
+    this.getStrokeBounds = function (m) { const b = own(...arguments); return m ? b.intersect(vis) : b; };
+  }
   try {
     // blend Amount below 100%: mix a plain (Normal) pass with the blended pass
     const k = this._data && this._data.blendAmt;
@@ -4814,7 +4822,7 @@ paper.Item.prototype.draw = function (ctx, param, psm) {
       return;
     }
     drawPass(this, ctx, param, psm, 1);
-  } finally { if (iso && op0 >= 1) this._opacity = op0; if (clipped) ctx.restore(); }
+  } finally { if (iso && op0 >= 1) this._opacity = op0; if (clipped) ctx.restore(); if (buffered) delete this.getStrokeBounds; }
 };
 // Paint the document (artboard + artwork) inside project rect R at s px/unit.
 function drawScene(R, s, filter) {
@@ -11476,7 +11484,7 @@ fit();
 refresh();
 if (allScenes().length) load3D().then(() => { allScenes().forEach(render3D); n3Draw(); }).catch(() => {});
 // expose for debugging
-window.vectra = { get EXP() { return EXP; }, TL, setTime, animApply, toggleKeys, capture: animCapture, poseAt, render3D, newScene, allScenes, N3UI, openN3, n3Draw, setOrbit, orbitMove, get orbitDrag() { return orbitDrag; }, set orbitDrag(v) { orbitDrag = v; }, paper, artLayer, get selection() { return selection; }, set selection(v) { selection = v; refresh(); }, pathfinder, buildSVG, renderFx, EFFECTS, withDefaults, get crop() { return cropState; }, CLOUD, cloudFlush, MIRROR };
+window.vectra = { get EXP() { return EXP; }, TL, setTime, animApply, toggleKeys, capture: animCapture, poseAt, render3D, newScene, allScenes, N3UI, openN3, n3Draw, setOrbit, orbitMove, get orbitDrag() { return orbitDrag; }, set orbitDrag(v) { orbitDrag = v; }, paper, artLayer, get selection() { return selection; }, set selection(v) { selection = v; refresh(); }, pathfinder, buildSVG, renderFx, EFFECTS, withDefaults, get crop() { return cropState; }, CLOUD, cloudFlush, MIRROR, drawOverlay };
 setCloudState('local');
 cloudInit(loaded).catch(e => { console.warn('cloud', e); setCloudState('error', e && e.code); });
 })();
