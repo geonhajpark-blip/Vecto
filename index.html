@@ -924,7 +924,7 @@
           <label class="chk" title="Gradient tool drags lock to 0°, 90°, 180° and 270° (type any angle in ∠)"><input type="checkbox" id="gradSnap" checked>90°</label><button class="btn mini" id="gradRev" title="Reverse the gradient">⇄</button><button class="btn mini" id="gradDel" title="Remove the selected stop (or drag it down off the bar)">✕</button></div>
       </div>
       <div class="row"><label class="lbl">Stroke</label><input type="color" id="strokeColor"><input type="text" class="hex" id="strokeHex" maxlength="7"><label class="none-tg" title="No stroke"><input type="checkbox" id="strokeNone">∅</label></div>
-      <div class="row"><label class="field w" title="Stroke weight"><span>W</span><input type="number" id="strokeWidth" min="0" step="0.5"></label><input type="range" id="strokeWidthR" min="0" max="40" step="0.5" title="Stroke weight (type in W for more than 40)"><span id="strokeWidthV" class="val">2 px</span></div>
+      <div class="row"><label class="field w" title="Stroke weight"><span>W</span><input type="number" id="strokeWidth" min="0" step="0.5"></label><input type="range" id="strokeWidthR" min="0" max="40" step="0.5" title="Stroke weight (type in W for more than 40)"><span id="strokeWidthV" class="val">0.5 px</span></div>
       <div class="row"><label class="lbl" title="How see-through the object is">Opacity</label><input type="range" id="opacity" min="0" max="100" title="Opacity"><span id="opacityVal" class="val">100%</span></div>
       <div class="row"><label class="lbl" title="How this object mixes with what is under it">Blend</label><select id="objBlend"><option value="normal">Normal</option><option value="multiply">Multiply</option><option value="screen">Screen</option><option value="overlay">Overlay</option><option value="soft-light">Soft light</option><option value="hard-light">Hard light</option><option value="darken">Darken</option><option value="lighten">Lighten</option><option value="color-dodge">Color dodge</option><option value="color-burn">Color burn</option><option value="difference">Difference</option><option value="exclusion">Exclusion</option><option value="hue">Hue</option><option value="saturation">Saturation</option><option value="color">Color</option><option value="luminosity">Luminosity</option></select></div>
       <div class="row" id="blendAmtRow" hidden><label class="lbl" title="How strongly the blend mode applies (0% = Normal)">Amount</label><input type="range" id="blendAmt" min="0" max="100"><span id="blendAmtV" class="val">100%</span></div>
@@ -1243,7 +1243,7 @@ new ResizeObserver(() => {
 // ---------- State ----------
 const state = {
   tool: 'select',
-  fill: '#4f7cff', stroke: '#2f6bff', fillNone: true, strokeNone: false, strokeWidth: 2,   // new shapes: no fill, blue outline
+  fill: '#4f7cff', stroke: '#2f6bff', fillNone: true, strokeNone: false, strokeWidth: 0.5,   // new shapes: no fill, thin (0.5 px) blue outline
   radius: 0, sides: 6, points: 5, inner: 50,
 };
 let selection = [];
@@ -1337,7 +1337,7 @@ function applyStyle(item) {
   const st = drawSt();
   item.fillColor = st.fillNone ? null : st.fill;
   item.strokeColor = st.strokeNone ? null : st.stroke;
-  item.strokeWidth = st.strokeNone ? (st.strokeWidth || 0) : Math.max(st.strokeWidth || 0, 1);
+  item.strokeWidth = st.strokeNone ? (st.strokeWidth || 0) : (st.strokeWidth > 0 ? st.strokeWidth : 0.5);
   if (GRID.drawOn) makeGuide(item);                                                   // "Draw guides" is on
   else if (!drawStyle && !state.fillNone && GRAD.kind !== 'solid' && GRAD.stops.length) item.data.gradNew = true;   // gets the current gradient once it has a size
 }
@@ -1711,7 +1711,7 @@ function makeShape(kind, a, b, shift, alt) {
     const l = new Path.Line(alt ? a.subtract(v) : a, a.add(v));
     const st = drawSt();
     l.strokeColor = st.strokeNone ? (st.fillNone ? '#000' : st.fill) : st.stroke;
-    l.strokeWidth = Math.max(st.strokeWidth, 1);
+    l.strokeWidth = st.strokeWidth > 0 ? st.strokeWidth : 0.5;
     if (GRID.drawOn) makeGuide(l);
     drawLayer().addChild(l);
     return l;
@@ -4141,7 +4141,7 @@ function setFill(hex, live) {
 }
 function setStroke(hex, live) {
   state.stroke = hex; state.strokeNone = false;
-  if (!state.strokeWidth) state.strokeWidth = 1;
+  if (!state.strokeWidth) state.strokeWidth = 0.5;
   applyToSelection(i => { i.strokeColor = hex; if (!i.strokeWidth) i.strokeWidth = state.strokeWidth; });
   syncColorInputs();
   if (!live && selection.length) commit();
@@ -4168,7 +4168,7 @@ $('#fillNone').addEventListener('change', e => {
 });
 $('#strokeNone').addEventListener('change', e => {
   state.strokeNone = e.target.checked;
-  if (!state.strokeNone && !state.strokeWidth) state.strokeWidth = 1;
+  if (!state.strokeNone && !state.strokeWidth) state.strokeWidth = 0.5;
   applyToSelection(i => { i.strokeColor = state.strokeNone ? null : state.stroke; if (!state.strokeNone && !i.strokeWidth) i.strokeWidth = state.strokeWidth; });
   syncColorInputs(); if (selection.length) commit();
 });
@@ -4294,7 +4294,7 @@ $('#swStroke').onclick = () => $('#strokeColor').click();
 function swapColors() {
   [state.fill, state.stroke] = [state.stroke, state.fill];
   [state.fillNone, state.strokeNone] = [state.strokeNone, state.fillNone];
-  if (!state.strokeNone && !state.strokeWidth) state.strokeWidth = 1;
+  if (!state.strokeNone && !state.strokeWidth) state.strokeWidth = 0.5;
   selection.forEach(i => {
     const leaf = firstLeaf(i); const f = leaf.fillColor, s = leaf.strokeColor;
     i.fillColor = s; i.strokeColor = f; if (f && !i.strokeWidth) i.strokeWidth = state.strokeWidth;
