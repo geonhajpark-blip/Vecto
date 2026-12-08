@@ -1994,13 +1994,15 @@ function addAnchorAt(path, loc) {
   if (seg) { pathsOf(path).forEach(q => q.segments.forEach(x => x.selected = false)); seg.selected = true; }
   return seg;
 }
-function finishPen() {
+// keepSel: leaving the pen tool picks the finished shape; staying on it leaves nothing picked, so the next clicks start a
+// new shape instead of editing the one just drawn.
+function finishPen(keepSel) {
   if (!pen.path) return;
   const p = pen.path; pen.path = null;
   p.selected = false;
   if (p.segments.length < 2) { p.remove(); drawOverlay(); return; }
   if (distorterArmed) { if (!p.closed) p.closed = true; adoptLoose(); onShapeCreated(p); }
-  selection = [p];
+  selection = keepSel === true ? [p] : [];
   commit();
 }
 
@@ -2034,7 +2036,7 @@ function setTool(t) {
   if (casState && t !== 'select') cancelCas();
   if (t === 'builder' && !builder.active) return startBuilder();
   if (builder.active && t !== 'builder') { builder.originals.forEach(i => i.visible = true); selection = builder.originals.filter(i => i.parent); teardownBuilder(); refreshPanels(); }
-  if (pen.path && t !== 'pen') finishPen();
+  if (pen.path && t !== 'pen') finishPen(true);
   if (ptH && ptH.grab) { ptH.grab = false; commit(); }
   ptH = null;
   if (t !== 'direct') { project.deselectAll(); directItem = null; }
