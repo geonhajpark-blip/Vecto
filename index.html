@@ -1024,7 +1024,7 @@ const state = {
   radius: 0, sides: 6, points: 5, inner: 50,
 };
 let selection = [];
-let directItem = null;       // path being point-edited with the direct tool
+let directItem = null, directOnly = null;       // path being point-edited with the direct tool
 let drag = null;
 let hover = null;
 let scissorsHover = null;   // { point, path } under the Scissors tool
@@ -1846,9 +1846,12 @@ const Tools = {
         const seg = hit.segment, path = seg.path;
         const owner = path.parent instanceof CompoundPath ? path.parent : path;
         if (owner !== directItem) { if (!e.shiftKey) project.deselectAll(); directItem = owner; }
+        let only = null;
         if (e.shiftKey) seg.selected = !seg.selected;
         else if (!seg.selected) { pathsOf(directItem).forEach(pp => pp.segments.forEach(s => s.selected = false)); seg.selected = true; }
+        else only = seg;   // already picked with others: dragging moves them all, a plain click keeps just this one
         owner.selected = true;
+        directOnly = only;
       } else {
         let item = hit.item;
         if (hit.type === 'stroke' && hit.location) item = hit.location.path;
@@ -1860,7 +1863,8 @@ const Tools = {
       }
       selection = [topLevel(directItem)];
       const segs = pathsOf(directItem).flatMap(pp => pp.segments.filter(s => s.selected));
-      drag = { type: 'segs', segs, last: p, moved: false };
+      drag = { type: 'segs', segs, last: p, moved: false, only: hit.type === 'segment' ? directOnly : null };
+      directOnly = null;
       refreshPanels();
     },
     move(p, e) {
@@ -1890,7 +1894,15 @@ const Tools = {
       }
       updateTransformFields();
     },
-    up() { const d = drag; drag = null; if (d && d.moved) commit(); }
+    up() {
+      const d = drag; drag = null;
+      if (d && d.moved) return commit();
+      if (d && d.only && d.only.path) {   // clicked (no drag) one of several picked points: keep only that one
+        project.getItems({ class: paper.Path }).forEach(pp => pp.segments.forEach(sg => { if (sg !== d.only && sg.selected) sg.selected = false; }));
+        d.only.selected = true; if (directItem) directItem.selected = true;
+        refreshPanels(); drawOverlay();
+      }
+    }
   },
 
   pen: {
