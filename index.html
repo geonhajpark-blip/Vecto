@@ -154,6 +154,8 @@
 
   footer{grid-column:1/-1;display:flex;align-items:center;gap:16px;padding:0 12px;background:var(--panel);border-top:1px solid var(--line);color:var(--muted);font-size:11px}
   footer b{color:var(--text);font-weight:500}
+  #wheelMode{background:none;border:1px solid var(--line);border-radius:5px;color:var(--muted);font:inherit;height:20px;padding:0 8px;cursor:pointer}
+  #wheelMode:hover{color:var(--text);border-color:var(--acc)}
   #hint{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
   #toast{position:fixed;left:50%;bottom:44px;transform:translateX(-50%) translateY(10px);background:#111216;border:1px solid var(--line);
@@ -830,6 +832,7 @@
   <footer>
     <span>Zoom <b id="stZoom">100%</b></span>
     <span>X <b id="stX">0</b> Y <b id="stY">0</b></span>
+    <button id="wheelMode" title="What scrolling does on the canvas: move it around, or zoom in and out. Pinch, Ctrl/⌘ + scroll and the + / − keys always zoom; Space-drag always moves">Scroll: <b>Move</b></button>
   </footer>
 </div>
 <div id="objPop" hidden></div>
@@ -2673,14 +2676,20 @@ canvas.addEventListener('dblclick', e => {
     if (it && isPathItem(it)) { setTool('direct'); directItem = it; it.fullySelected = true; selection = [it]; refreshPanels(); drawOverlay(); }
   }
 });
+let WHEEL_ZOOM = false;
+try { WHEEL_ZOOM = localStorage.getItem('vectra-wheel') === 'zoom'; } catch (e) {}
+function setWheelMode(z) {
+  WHEEL_ZOOM = z; try { localStorage.setItem('vectra-wheel', z ? 'zoom' : 'move'); } catch (e) {}
+  $('#wheelMode b').textContent = z ? 'Zoom' : 'Move';
+}
+setWheelMode(WHEEL_ZOOM);
+$('#wheelMode').onclick = () => { setWheelMode(!WHEEL_ZOOM); toast(WHEEL_ZOOM ? 'Scrolling now zooms · Shift + scroll moves' : 'Scrolling now moves the canvas · pinch or Ctrl/⌘ + scroll zooms'); };
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
-  // A mouse scroll wheel zooms (like most drawing apps); a trackpad's two-finger scroll moves the page and a pinch zooms.
-  // Ctrl / ⌘ / Alt + scroll always zooms; Shift + mouse wheel moves sideways.
-  const notched = typeof e.wheelDeltaY === 'number' && e.wheelDeltaY !== 0 ? e.wheelDeltaY % 120 === 0 : Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= 40;
-  const mouseWheel = e.deltaMode === 1 || (e.deltaX === 0 && notched);
-  if (e.ctrlKey || e.metaKey || e.altKey || (mouseWheel && !e.shiftKey)) zoomSmooth(toProject(e, true), wheelZoomFactor(e));
-  else if (mouseWheel && e.shiftKey) { view.center = view.center.add(new Point(e.deltaY, 0).divide(view.zoom)); drawOverlay(); }
+  // Scrolling moves the canvas (or zooms, if switched in the status bar). A pinch, Ctrl / ⌘ / Alt + scroll always zoom;
+  // Shift + scroll moves sideways.
+  if (e.ctrlKey || e.metaKey || e.altKey || (WHEEL_ZOOM && !e.shiftKey)) zoomSmooth(toProject(e, true), wheelZoomFactor(e));
+  else if (e.shiftKey && !e.deltaX) { view.center = view.center.add(new Point(e.deltaY, 0).divide(view.zoom)); drawOverlay(); }
   else { view.center = view.center.add(new Point(e.deltaX, e.deltaY).divide(view.zoom)); drawOverlay(); }
 }, { passive: false });
 // right-click menu on the canvas: group, masks, arrange …
