@@ -920,35 +920,73 @@ const canvas = $('#canvas');
 const stage = $('#stage');
 paper.setup(canvas);
 paper.settings.handleSize = 10;
-// Points, curve handles and picked outlines are drawn white on a clear sheet and laid over the picture with
-// "difference", so each mark comes out as the opposite colour of what is under it (black on white, white on black …).
+// Points, curve handles and picked outlines are drawn red or blue – whichever stands out more against what is under
+// each one (blue on white, yellow or orange; red on blue or dark areas). A small copy of the finished picture is read
+// once per frame to decide.
 {
   const origProjDraw = paper.Project.prototype.draw;
-  let sheet = null;
+  const RED = [235, 38, 50], BLUE = [37, 99, 255], RED_S = 'rgb(235,38,50)', BLUE_S = 'rgb(37,99,255)';
+  const STAGE = [43, 45, 51];   // the dark area around the canvas
+  const dist = (c, k) => { const r = (c[0] + k[0]) / 2, dr = c[0] - k[0], dg = c[1] - k[1], db = c[2] - k[2]; return Math.sqrt((2 + r / 256) * dr * dr + 4 * dg * dg + (2 + (255 - r) / 256) * db * db); };
+  let small = null, sx = null;
   paper.Project.prototype.draw = function (ctx, matrix, pixelRatio) {
     const n = this._selectionCount;
     if (!n) return origProjDraw.call(this, ctx, matrix, pixelRatio);
     this._selectionCount = 0;
     try { origProjDraw.call(this, ctx, matrix, pixelRatio); } finally { this._selectionCount = n; }
-    const W = ctx.canvas.width, H = ctx.canvas.height;
-    if (!sheet) {
-      sheet = document.createElement('canvas');
-      const sc = sheet.getContext('2d'), fr = sc.fillRect.bind(sc);
-      // the white middle of an unpicked point becomes a hole, so it shows the (unchanged) picture: a hollow square
-      sc.fillRect = function (x, y, w, h) {
-        if (this.fillStyle !== '#ffffff') return fr(x, y, w, h);
-        const g = this.globalCompositeOperation; this.globalCompositeOperation = 'destination-out'; fr(x, y, w, h); this.globalCompositeOperation = g;
-      };
+    // what is under the marks: a 1/8-size copy of the canvas
+    const cv = ctx.canvas, D = 8, sw = Math.max(1, Math.ceil(cv.width / D)), sh = Math.max(1, Math.ceil(cv.height / D));
+    if (!small) { small = document.createElement('canvas'); sx = small.getContext('2d', { willReadFrequently: true }); }
+    if (small.width !== sw || small.height !== sh) { small.width = sw; small.height = sh; }
+    sx.clearRect(0, 0, sw, sh); sx.drawImage(cv, 0, 0, sw, sh);
+    const px = sx.getImageData(0, 0, sw, sh).data, pr = pixelRatio || 1;
+    const under = (x, y) => {
+      const i = Math.min(sw - 1, Math.max(0, (x * pr / D) | 0)), j = Math.min(sh - 1, Math.max(0, (y * pr / D) | 0)), o = (j * sw + i) * 4;
+      return px[o + 3] < 128 ? STAGE : [px[o], px[o + 1], px[o + 2]];
+    };
+    // look at a small patch around the mark and take the colour that stays clearest against everything in it
+    // (a point on a shape's edge sees both the shape and the background); close calls go to blue
+    const step = D / pr;
+    const colorAt = (x, y) => {
+      let b = Infinity, r = Infinity;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const c = under(x + dx * step, y + dy * step); b = Math.min(b, dist(c, BLUE)); r = Math.min(r, dist(c, RED)); }
+      return b * 1.15 >= r ? BLUE_S : RED_S;
+    };
+    const items = this._selectionItems, size = this._scope.settings.handleSize, half = size / 2, version = this._updateVersion;
+    const coords = new Array(6);
+    ctx.save(); ctx.lineWidth = 1;
+    for (const id in items) {
+      const it = items[id];
+      const paths = it instanceof paper.Path ? [it] : it instanceof paper.CompoundPath ? it.children : null;
+      if (!paths || !(it._selection & 1) || !it._isUpdated(version)) { it._drawSelection(ctx, matrix, size, items, version); continue; }
+      for (const pp of paths) {
+        const mx = matrix.appended(pp.getGlobalMatrix(true)), segs = pp._segments;
+        if (!segs.length) continue;
+        // outline: the colour that suits most of its points
+        let votes = 0;
+        const pts = segs.map(sg => { sg._transformCoordinates(mx, coords); const c = coords.slice(); votes += colorAt(c[0], c[1]) === BLUE_S ? 1 : -1; return c; });
+        ctx.strokeStyle = votes >= 0 ? BLUE_S : RED_S;
+        ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+        const seg = (a, b) => ctx.bezierCurveTo(a[4], a[5], b[2], b[3], b[0], b[1]);
+        for (let i = 1; i < pts.length; i++) seg(pts[i - 1], pts[i]);
+        if (pp._closed && pts.length > 1) { seg(pts[pts.length - 1], pts[0]); ctx.closePath(); }
+        ctx.stroke();
+        // points and handles, each in its own colour
+        segs.forEach((sg, i) => {
+          const c = pts[i], sel = sg._selection, col = colorAt(c[0], c[1]);
+          ctx.strokeStyle = ctx.fillStyle = col;
+          for (const k of [2, 4]) if (sel & k && (c[k] !== c[0] || c[k + 1] !== c[1])) {
+            const hc = colorAt(c[k], c[k + 1]);
+            ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(c[k], c[k + 1]); ctx.stroke();
+            ctx.fillStyle = hc; ctx.beginPath(); ctx.arc(c[k], c[k + 1], half, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = col;
+          }
+          ctx.fillRect(c[0] - half, c[1] - half, size, size);
+          if (!(sel & 1)) { ctx.fillStyle = '#ffffff'; ctx.fillRect(c[0] - half + 1, c[1] - half + 1, size - 2, size - 2); }   // not picked: hollow
+        });
+      }
     }
-    if (sheet.width !== W || sheet.height !== H) { sheet.width = W; sheet.height = H; }
-    const s = sheet.getContext('2d');
-    s.setTransform(1, 0, 0, 1, 0, 0); s.globalCompositeOperation = 'source-over'; s.clearRect(0, 0, W, H);
-    s.save(); s.lineWidth = 1;
-    const items = this._selectionItems, size = this._scope.settings.handleSize, version = this._updateVersion;
-    for (const id in items) items[id]._drawSelection(s, matrix, size, items, version);
-    s.restore();
-    s.globalCompositeOperation = 'source-in'; s.fillStyle = '#fff'; CanvasRenderingContext2D.prototype.fillRect.call(s, 0, 0, W, H); s.globalCompositeOperation = 'source-over';
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'difference'; ctx.drawImage(sheet, 0, 0); ctx.restore();
+    ctx.restore();
   };
 }
 const { Path, Point, Rectangle, Group, Layer, CompoundPath } = paper;
@@ -3621,8 +3659,8 @@ window.addEventListener('keydown', e => {
 function drawPtHandleMark(zz) {
   if (!ptH || !ptH.seg.path || state.tool !== 'direct' || !ptH.seg.selected) return;
   const c = ptH.seg.point.add(ptH.seg[ptH.which]);
-  const ring = new Path.Circle({ center: c, radius: (ptH.grab ? 9 : 7) * zz, strokeColor: 'white', strokeWidth: 2 * zz, parent: uiLayer });
-  ring.blendMode = 'difference';
+  new Path.Circle({ center: c, radius: (ptH.grab ? 9 : 7) * zz, strokeColor: '#111', strokeWidth: 3.5 * zz, parent: uiLayer });
+  new Path.Circle({ center: c, radius: (ptH.grab ? 9 : 7) * zz, strokeColor: '#ffd23f', strokeWidth: 1.8 * zz, parent: uiLayer });
 }
 
 // ---- Clean up points: drop points that sit on top of a neighbour, and points the shape doesn't need
