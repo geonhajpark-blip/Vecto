@@ -1691,6 +1691,7 @@ const Tools = {
   },
   select: {
     down(p, e) {
+      if (project._selectionCount) project.deselectAll();   // never show vector points with the Selection tool
       if (selection.length) {
         const h = handleAt(p);
         if (h) {
@@ -2675,7 +2676,7 @@ canvas.addEventListener('dblclick', e => {
   } else if (state.tool === 'select') {
     const it = hitItem(p);
     if (it && isText(it)) { editText(it); return; }
-    if (it && isPathItem(it)) { setTool('direct'); directItem = it; it.fullySelected = true; selection = [it]; refreshPanels(); drawOverlay(); }
+    // a double-click with the Selection tool no longer opens the points (press A for that): it just keeps the shape selected
   }
 });
 let WHEEL_ZOOM = false;
