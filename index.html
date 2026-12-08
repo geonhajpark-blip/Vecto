@@ -1005,6 +1005,21 @@
       </div>
     </section>
 
+    <section id="ptSec" hidden>
+      <h3>Points <small id="ptInfo"></small></h3>
+      <div class="grid2">
+        <label class="field" title="Where the picked point is (several picked: their middle) – type to move it"><span>X</span><input type="number" id="ptX" step="1"></label>
+        <label class="field" title="Where the picked point is (several picked: their middle) – type to move it"><span>Y</span><input type="number" id="ptY" step="1"></label>
+      </div>
+      <div class="row" style="margin-top:6px;flex-wrap:wrap;gap:4px">
+        <button class="btn mini" id="ptCorner" title="Sharp corner: no curve handles">Corner</button>
+        <button class="btn mini" id="ptSmooth" title="Smooth curve through the point">Smooth</button>
+        <button class="btn mini" id="ptAdd" title="Add a point in the middle of the edge after each picked point">＋ Point</button>
+        <button class="btn mini" id="ptDel" title="Delete the picked points (⌫)">Delete</button>
+        <button class="btn mini" id="ptAll" title="Pick every point">All</button>
+        <button class="btn mini" id="ptClose" title="Close the line into a shape / open the shape at the picked point">Close</button>
+      </div>
+    </section>
     <section id="xfSec">
       <h3>Transform</h3>
       <div class="grid2">
@@ -2281,6 +2296,15 @@ const HINTS = {
 
 function setTool(t) {
   if (!Tools[t]) return;
+  // Direct Selection with a shape selected: go straight into editing that shape's points
+  if (t === 'direct' && !builder.active && !(directItem && directItem.parent)) {
+    const it = selection.length === 1 ? selection[0] : null;
+    if (it && isPathItem(it) && !isGuide(it)) {
+      project.deselectAll(); directItem = it; it.selected = true;
+      setTool('direct'); refreshPanels(); return;
+    }
+    if (it && (it instanceof Group || isText(it) || it instanceof paper.Raster)) setTimeout(() => toast(it instanceof Group ? 'Ungroup (⇧⌘G) to edit the points of the shapes inside' : 'Turn it into a shape first (Effects → Expand → Shape) to edit its points'), 0);
+  }
   if (GRID.drawOn && !GUIDE_TOOLS.has(t)) { toast('Guide mode: press Done (Esc) to use other tools'); return; }
   if (persp && t !== 'select') endPersp(true);
   if (casState && t !== 'select') cancelCas();
@@ -2299,6 +2323,7 @@ function setTool(t) {
   drawOverlay();
   updateTextPanel();
   if (typeof updateMirrorUI === 'function' && $('#mirrorBar')) updateMirrorUI();
+  if (typeof updatePointPanel === 'function') updatePointPanel();
 }
 
 // ---------- In-page confirm (browser dialogs don't work everywhere) ----------
@@ -3787,7 +3812,53 @@ function updateSwatches() {
   f.style.background = state.fill; f.classList.toggle('none', state.fillNone);
   s.style.setProperty('--sc', state.stroke); s.classList.toggle('none', state.strokeNone);
 }
+// ---- Point editor (Direct Selection)
+const ptPaths = () => directItem && directItem.parent ? pathsOf(directItem).filter(q => q.segments) : [];
+const ptPicked = () => ptPaths().flatMap(q => q.segments.filter(sg => sg.selected));
+function updatePointPanel() {
+  const on = state.tool === 'direct' && ptPaths().length > 0;
+  $('#ptSec').hidden = !on; if (!on) return;
+  const all = ptPaths().flatMap(q => q.segments), pk = ptPicked();
+  $('#ptInfo').textContent = `${all.length} points · ${pk.length} picked`;
+  const c = pk.length ? pk.reduce((a, sg) => a.add(sg.point), new Point(0, 0)).divide(pk.length) : null;
+  ['ptX', 'ptY'].forEach(id => $('#' + id).disabled = !c);
+  if (document.activeElement !== $('#ptX') && document.activeElement !== $('#ptY')) {
+    $('#ptX').value = c ? Math.round(c.x * 100) / 100 : ''; $('#ptY').value = c ? Math.round(c.y * 100) / 100 : '';
+  }
+  ['ptCorner', 'ptSmooth', 'ptAdd', 'ptDel'].forEach(id => $('#' + id).disabled = !pk.length);
+  const pp = ptPaths(), open = pp.length === 1 && !pp[0].closed;
+  $('#ptClose').textContent = open ? 'Close' : 'Open'; $('#ptClose').disabled = pp.length !== 1 || (!open && pk.length !== 1);
+}
+function ptDone() { commit(); refreshPanels(); drawOverlay(); }
+['ptX', 'ptY'].forEach(id => $('#' + id).addEventListener('change', () => {
+  const pk = ptPicked(); if (!pk.length) return;
+  const c = pk.reduce((a, sg) => a.add(sg.point), new Point(0, 0)).divide(pk.length);
+  const x = parseFloat($('#ptX').value), y = parseFloat($('#ptY').value);
+  const d = new Point(isNaN(x) ? 0 : x - c.x, isNaN(y) ? 0 : y - c.y);
+  pk.forEach(sg => sg.point = sg.point.add(d)); ptDone();
+}));
+$('#ptCorner').onclick = () => { ptPicked().forEach(sg => { sg.handleIn = null; sg.handleOut = null; }); ptDone(); };
+$('#ptSmooth').onclick = () => { ptPicked().forEach(sg => sg.smooth({ type: 'catmull-rom' })); ptDone(); };
+$('#ptAdd').onclick = () => {
+  const pk = ptPicked(); let n = 0;
+  pk.forEach(sg => { const cv = sg.curve; if (cv) { const ns = sg.path.divideAt(cv.getLocationAt(cv.length / 2)); if (ns) { ns.selected = true; n++; } } });
+  if (!n) return toast('Pick a point that has an edge after it');
+  ptDone();
+};
+$('#ptDel').onclick = () => deleteSel();
+$('#ptAll').onclick = () => { ptPaths().forEach(q => q.segments.forEach(sg => sg.selected = true)); refreshPanels(); drawOverlay(); };
+$('#ptClose').onclick = () => {
+  const pp = ptPaths(); if (pp.length !== 1) return;
+  const q = pp[0];
+  if (!q.closed) { q.closed = true; return ptDone(); }
+  const sg = ptPicked()[0]; if (!sg) return toast('Pick the point to open the shape at');
+  // open the shape at the picked point: it becomes both ends
+  const i = sg.index, segs = q.segments.slice(i).concat(q.segments.slice(0, i + 1)).map(x => x.clone());
+  q.closed = false; q.removeSegments(); q.addSegments(segs);
+  ptDone();
+};
 function updateTransformFields() {
+  updatePointPanel();
   const b = selBounds();
   const ids = ['tX', 'tY', 'tW', 'tH'];
   ids.forEach(id => $('#' + id).disabled = !b);
