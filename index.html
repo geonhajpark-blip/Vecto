@@ -29,6 +29,17 @@
   #fxSec:not(.adv) #fxDistRow:not(:has(input:checked)),#fxSec:not(.adv) #fxKoRow:not(:has(input:checked)){display:none}
   #fxSec h3 #fxMore{width:20px;height:18px;margin:-2px -4px -2px 4px}
   #fxSec.adv #fxMore{background:var(--panel3);color:var(--text)}
+  #keysWin{position:fixed;inset:0;z-index:200;background:rgba(10,11,13,.55);display:grid;place-items:center}
+  #keysWin[hidden]{display:none}
+  #keysWin .kw{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.5);width:min(720px,calc(100vw - 32px));max-height:calc(100vh - 64px);overflow:auto;padding:18px 20px 20px}
+  #keysWin .kw-h{display:flex;align-items:center;margin-bottom:12px;font-size:15px;font-weight:600}
+  #keysWin .kw-h span{flex:1}
+  #keysWin .kw-cols{columns:2 240px;column-gap:28px}
+  #keysWin .kw-g{break-inside:avoid;margin-bottom:14px}
+  #keysWin .kw-g b{display:block;font-size:11.5px;color:var(--muted);font-weight:600;margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em}
+  #keysWin .kw-r{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:3px 0;border-bottom:1px solid var(--line)}
+  #keysWin .kw-r:last-child{border-bottom:0}
+  #keysWin kbd{font:inherit;font-size:11.5px;background:var(--panel3);border-radius:5px;padding:1px 6px;color:var(--text);white-space:nowrap;margin-left:3px}
   #app > footer{display:none}
   .sbz{grid-row:2;grid-column:2;z-index:30;width:9px;cursor:col-resize;position:relative}
   .sbz::after{content:"";position:absolute;top:0;bottom:0;left:3px;width:3px;border-radius:2px;background:transparent;transition:background .12s}
@@ -632,6 +643,7 @@
     <div id="objHead"></div>
     <div id="objList"></div>
   </aside>
+  <div id="keysWin" hidden><div class="kw" role="dialog" aria-label="Keyboard shortcuts"><div class="kw-h"><span>Keyboard shortcuts</span><button class="lp-ic" id="keysClose" title="Close (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="kw-cols"><div class="kw-g"><b>Tools</b><div class="kw-r"><span>Select</span><span><kbd>V</kbd></span></div><div class="kw-r"><span>Edit points</span><span><kbd>A</kbd></span></div><div class="kw-r"><span>Pen</span><span><kbd>P</kbd></span></div><div class="kw-r"><span>Pencil</span><span><kbd>N</kbd></span></div><div class="kw-r"><span>Line</span><span><kbd>\</kbd></span></div><div class="kw-r"><span>Rectangle</span><span><kbd>M</kbd></span></div><div class="kw-r"><span>Ellipse</span><span><kbd>L</kbd></span></div><div class="kw-r"><span>Polygon</span><span><kbd>Y</kbd></span></div><div class="kw-r"><span>Star</span><span><kbd>K</kbd></span></div><div class="kw-r"><span>Text</span><span><kbd>T</kbd></span></div><div class="kw-r"><span>Scissors</span><span><kbd>C</kbd></span></div><div class="kw-r"><span>Gradient</span><span><kbd>G</kbd></span></div><div class="kw-r"><span>Eyedropper</span><span><kbd>I</kbd></span></div><div class="kw-r"><span>Hand (pan)</span><span><kbd>H</kbd><kbd>Space</kbd></span></div><div class="kw-r"><span>Shape builder</span><span><kbd>⇧M</kbd></span></div></div><div class="kw-g"><b>Edit</b><div class="kw-r"><span>Undo / redo</span><span><kbd>⌘Z</kbd><kbd>⇧⌘Z</kbd></span></div><div class="kw-r"><span>Duplicate</span><span><kbd>⌘D</kbd></span></div><div class="kw-r"><span>Group / ungroup</span><span><kbd>⌘G</kbd><kbd>⇧⌘G</kbd></span></div><div class="kw-r"><span>Select all</span><span><kbd>⌘A</kbd></span></div><div class="kw-r"><span>Delete</span><span><kbd>⌫</kbd></span></div><div class="kw-r"><span>Nudge (×10 with Shift)</span><span><kbd>Arrows</kbd></span></div><div class="kw-r"><span>Join points</span><span><kbd>⌘J</kbd></span></div><div class="kw-r"><span>Unite shapes</span><span><kbd>⇧⌘U</kbd></span></div><div class="kw-r"><span>Mirror</span><span><kbd>⇧Y</kbd></span></div><div class="kw-r"><span>Swap fill / stroke</span><span><kbd>⇧X</kbd></span></div><div class="kw-r"><span>Bring forward / to front</span><span><kbd>⌘]</kbd><kbd>⇧⌘]</kbd></span></div><div class="kw-r"><span>Send backward / to back</span><span><kbd>⌘[</kbd><kbd>⇧⌘[</kbd></span></div><div class="kw-r"><span>Clipping mask / release</span><span><kbd>⌘7</kbd><kbd>⌥⌘7</kbd></span></div></div><div class="kw-g"><b>Points</b><div class="kw-r"><span>Pick left / right handle</span><span><kbd>Q</kbd><kbd>W</kbd></span></div><div class="kw-r"><span>Drop handle / finish</span><span><kbd>Enter</kbd></span></div><div class="kw-r"><span>Cancel handle</span><span><kbd>Esc</kbd></span></div><div class="kw-r"><span>Finish pen shape</span><span><kbd>Enter</kbd></span></div></div><div class="kw-g"><b>View</b><div class="kw-r"><span>Zoom in / out</span><span><kbd>+</kbd><kbd>−</kbd></span></div><div class="kw-r"><span>Fit artboard</span><span><kbd>⌘0</kbd></span></div><div class="kw-r"><span>Show grid</span><span><kbd>⌘'</kbd></span></div><div class="kw-r"><span>Hide selection edges</span><span><kbd>⌘H</kbd></span></div><div class="kw-r"><span>Show / hide right panel</span><span><kbd>Tab</kbd></span></div><div class="kw-r"><span>This list</span><span><kbd>?</kbd></span></div></div><div class="kw-g"><b>Opacity & layers</b><div class="kw-r"><span>Lower opacity</span><span><kbd>O</kbd><kbd>D</kbd></span></div><div class="kw-r"><span>Raise opacity</span><span><kbd>⇧O</kbd></span></div><div class="kw-r"><span>New layer</span><span><kbd>⇧N</kbd></span></div></div><div class="kw-g"><b>File</b><div class="kw-r"><span>Save project</span><span><kbd>⌘S</kbd></span></div><div class="kw-r"><span>Open project</span><span><kbd>⌘O</kbd></span></div></div></div></div></div>
   <div class="sbz" id="rzL" title="Drag to resize the left bar (double-click: reset)"></div>
   <div class="sbz" id="rzR" title="Drag to resize the right bar (double-click: reset)"></div>
 
@@ -644,7 +656,7 @@
     <button class="zp-b" id="bZoomIn" title="Zoom in (⌘+)">+</button>
     <button class="zp-b txt" id="bFit" title="Fit artboard (⌘0)">Fit</button>
       <span class="zp-sep"></span><button id="wheelMode" class="zp-b txt" title="What scrolling does on the canvas: move it around, or zoom. Pinch, Ctrl/⌘ + scroll and the + / − keys always zoom; Space-drag always moves"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v3"/></svg><b>Move</b></button>
-    </div>
+    <button class="zp-b" id="bKeys" title="Keyboard shortcuts (?)" style="font-weight:600">?</button></div>
     <nav id="tools">
     <button class="tool" data-tool="select" title="Selection (V)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3l14 8-6 1.6L10 19z"/></svg></button>
     <button class="tool" data-tool="direct" title="Direct Selection — edit points (A)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 3l14 8-6 1.6L10 19z"/></svg></button>
@@ -8492,6 +8504,15 @@ setCloudState('local');
 cloudInit(loaded).catch(e => { console.warn('cloud', e); setCloudState('error', e && e.code); });
 $('#fxMore').onclick = () => { const f = $('#fxSec'); f.classList.toggle('adv'); try { localStorage.setItem('vectra-fxadv', f.classList.contains('adv') ? '1' : ''); } catch (e) {} };
 try { if (localStorage.getItem('vectra-fxadv')) $('#fxSec').classList.add('adv'); } catch (e) {}
+const keysWin = $('#keysWin');
+function showKeys(on) { keysWin.hidden = !on; }
+$('#bKeys').onclick = () => showKeys(true);
+$('#keysClose').onclick = () => showKeys(false);
+keysWin.addEventListener('pointerdown', e => { if (e.target === keysWin) showKeys(false); });
+window.addEventListener('keydown', e => {
+  if (!keysWin.hidden && (e.key === 'Escape' || e.key === '?')) { e.preventDefault(); e.stopImmediatePropagation(); showKeys(false); return; }
+  if (e.key === '?' && !e.metaKey && !e.ctrlKey && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '') && !(document.activeElement || {}).isContentEditable) { e.preventDefault(); e.stopImmediatePropagation(); showKeys(true); }
+}, true);
 // ---- resizable side bars and layer list ----
 (() => {
   const app = $('#app'), lyr = $('#lyrSec');
