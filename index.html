@@ -687,6 +687,11 @@
   #refWin.docked:not(.full) .rz{display:none}
   #refWin.docked:not(.full) #refHead{cursor:default}
   #dockL > #refWin.docked,#dockR > #refWin.docked{border-bottom:1px solid var(--line)}
+  /* square corners everywhere, Times New Roman throughout */
+  *,*::before,*::after{border-radius:0!important}
+  html,body,button,input,select,textarea,kbd,.hex,#toast,#ctxMenu button,#dockMenu button{font-family:"Times New Roman",Times,serif!important}
+  html,body{font-size:13.5px}
+  input[type=range]::-webkit-slider-thumb,input[type=range]::-webkit-slider-runnable-track,input[type=range]::-moz-range-thumb,input[type=range]::-moz-range-track{border-radius:0!important}
 </style>
 </head>
 <body>
@@ -8654,7 +8659,7 @@ const loadDock = (k, d) => { try { return localStorage.getItem(k) || d; } catch 
 const saveDock = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 
 // Appearance
-var appDock = loadDock('vectra-appdock', 'float');
+var appDock = loadDock('vectra-appdock2', 'right');   // default: back in the right side bar, as before
 function syncAppFloat() {
   const fl = $('#appFloat');
   const want = appDock === 'float' && !builder.active && !GRID.drawOn && !($('#mirrorBar') && $('#mirrorBar').classList.contains('on')) &&
@@ -8664,11 +8669,12 @@ function syncAppFloat() {
 function placeApp() {
   const sec = $('#appSec');
   if (appDock === 'float') $('#appFloat').appendChild(sec);
+  else if (appDock === 'right') { const hint = $('#panelHint'); hint.parentNode.insertBefore(sec, hint.nextSibling); }   // where it always was
   else { const h = dockHost(appDock); h.insertBefore(sec, h.firstChild); }
   sec.classList.remove('folded');
   syncAppFloat();
 }
-$('#appPop').onclick = e => { e.stopPropagation(); openDockMenu(e.currentTarget, appDock, 'Bar above the toolbar', k => { appDock = k; saveDock('vectra-appdock', k); placeApp(); }); };
+$('#appPop').onclick = e => { e.stopPropagation(); openDockMenu(e.currentTarget, appDock, 'Bar above the toolbar', k => { appDock = k; saveDock('vectra-appdock2', k); placeApp(); }); };
 placeApp();
 if ($('#mirrorBar')) new MutationObserver(() => syncAppFloat()).observe($('#mirrorBar'), { attributes: true, attributeFilter: ['class'] });
 
