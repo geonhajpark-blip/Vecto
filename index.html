@@ -2877,7 +2877,9 @@ function openCtxMenu(x, y) {
     ['del', 'Delete', '⌫', n >= 1],
   ];
   const m = $('#ctxMenu');
-  m.innerHTML = items.map(it => it === '-' ? '<div class="sep"></div>' : `<button data-a="${it[0]}"${it[3] ? '' : ' disabled'}>${it[1]}${it[2] ? `<kbd>${it[2]}</kbd>` : ''}</button>`).join('');
+  // only what can be done right now; no doubled or dangling separators
+  const shown = items.filter(it => it === '-' || it[3]).filter((it, i, arr) => it !== '-' || (i > 0 && arr[i - 1] !== '-' && i < arr.length - 1));
+  m.innerHTML = shown.map(it => it === '-' ? '<div class="sep"></div>' : `<button data-a="${it[0]}">${it[1]}${it[2] ? `<kbd>${it[2]}</kbd>` : ''}</button>`).join('');
   m.hidden = false;
   const r = m.getBoundingClientRect();
   m.style.left = Math.min(x, innerWidth - r.width - 6) + 'px';
