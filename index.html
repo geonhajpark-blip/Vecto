@@ -4505,6 +4505,7 @@ function setStroke(hex, live) {
   state.stroke = hex; state.strokeNone = false;
   if (!state.strokeWidth) state.strokeWidth = 0.5;
   applyToSelection(i => { i.strokeColor = hex; if (!i.strokeWidth) i.strokeWidth = state.strokeWidth; });
+  for (const i of selection) if (isRich(i)) for (const f of i.children) if (f.data && f.data.frame) f.strokeColor = null;
   syncColorInputs();
   if (!live && selection.length) commit();
 }
@@ -4703,9 +4704,10 @@ function buildSVG() {
   project.deselectAll();
   // swap effect objects for their rendered pixels while exporting; everything below is undone in
   // `finally`, so a failure can never leave a frozen copy of an effect behind in the drawing
-  const temp = [], hidden = [];
+  const temp = [], hidden = [], frames = [];
   let inner;
   try {
+  for (const f of artLayer.getItems({ match: i => i.data && i.data.frame })) { frames.push([f, f.strokeColor, f.fillColor]); f.strokeColor = null; f.fillColor = new paper.Color(0, 0, 0, 0.002); }
   const areas = computeEffects(2, artboard.bounds, 2.4e7);
   for (const E of allObjects()) {
     if (E.__fxOut && E.__fxOut.canvas) {
@@ -4727,7 +4729,7 @@ function buildSVG() {
   const top = layers().filter(l => l.visible).pop() || artLayer;
   for (const a of areas) { const r = new paper.Raster({ insert: false }); r.image = a.canvas; r.bounds = a.rect; r.data.fxBake = true; top.addChild(r); temp.push(r); }
   inner = artLayer.exportSVG({ asString: true });
-  } finally { temp.forEach(r => r.remove()); hidden.forEach(([E, v]) => E.visible = v); scheduleFx(); }
+  } finally { temp.forEach(r => r.remove()); hidden.forEach(([E, v]) => E.visible = v); frames.forEach(([f, sc, fc]) => { f.strokeColor = sc; f.fillColor = fc; }); scheduleFx(); }
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${ART_W}" height="${ART_H}" viewBox="0 0 ${ART_W} ${ART_H}">${inner}</svg>`;
 }
 const inClaude = () => !!(window.claude && typeof window.claude.use === 'function');
@@ -5018,6 +5020,8 @@ document.addEventListener('click', e => { if (e.target.matches && e.target.match
 for (const ev of ['change', 'blur']) document.addEventListener(ev, e => { if (colorPicking && e.target.matches && e.target.matches('input[type=color]')) { colorPicking = false; drawOverlay(); } }, true);
 document.addEventListener('pointerdown', e => { if (colorPicking && !(e.target.matches && e.target.matches('input[type=color]'))) { colorPicking = false; drawOverlay(); } }, true);
 function drawPass(item, ctx, param, psm, alpha) {
+  // a text box's frame only exists so you can click inside the box: never paint it, even if a stroke or effect reached it
+  if (item._data && item._data.frame && item._parent && item._parent._data && item._parent._data.rich) return;
   const out = item.__fxOut;
   if (capture) {
     if (out && item !== captureRoot && !isLayer(item)) return paintOut(ctx, out, item, alpha);
@@ -7930,9 +7934,7 @@ function openFontPop() {
     const b = document.createElement('button');
     b.className = 'font-item' + (v === current ? ' on' : '');
     b.textContent = n; b.style.fontFamily = v; b.style.setProperty('--ff', v); b.dataset.v = v;
-    b.onmouseenter = () => previewFont(v);
-    b.onfocus = () => previewFont(v);
-    b.onclick = () => closeFontPop(v);
+    b.onclick = () => closeFontPop(v);   // the text changes only when you click a font (no preview on hover)
     pop.append(b);
   }
   const add = document.createElement('button');
@@ -7961,17 +7963,6 @@ function closeFontPop(choice) {
 $('#txtFont').onclick = () => fontPreview ? closeFontPop(null) : openFontPop();
 $('#fontPop').addEventListener('mousemove', e => { if (fontPreview) { fontPreview.lastX = e.clientX; fontPreview.lastY = e.clientY; } });
 $('#fontPop').addEventListener('pointerenter', () => { overPanel = true; drawOverlay(); }); // keep edges hidden while browsing fonts
-// scrolling moves the list under a still mouse: preview whatever ends up under the pointer
-$('#fontPop').addEventListener('scroll', () => {
-  if (!fontPreview || !fontPreview.lastX) return;
-  const el = document.elementFromPoint(fontPreview.lastX, fontPreview.lastY);
-  const item = el && el.closest('.font-item');
-  if (item) previewFont(item.dataset.v);
-});
-$('#fontPop').addEventListener('mouseleave', () => {
-  const f = document.activeElement && document.activeElement.closest && document.activeElement.closest('.font-item');
-  previewFont(f ? f.dataset.v : null);
-});
 $('#fontPop').addEventListener('keydown', e => {
   e.stopPropagation();
   const items = [...document.querySelectorAll('#fontPop .font-item')], i = items.indexOf(document.activeElement);
