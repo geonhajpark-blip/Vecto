@@ -9650,7 +9650,7 @@ function cgBindCurve(cv) {
     if (i < 0) {
       if (custom) v[1] = cgLook(cgCurveLUT(P, cgS.curve), v[0]);   // a new point sits on the curve
       // like Resolve: the first point on a hue curve also pins its neighbours, so only that colour moves
-      if (CG_CURVES[cgS.curve].periodic && !P.length) for (const dx of [-1 / 8, 1 / 8]) P.push([((v[0] + dx) % 1 + 1) % 1, 0.5]);
+      if (CG_CURVES[cgS.curve].periodic && !P.length) for (const dx of [-1 / 8, 1 / 8, 0.5]) P.push([((v[0] + dx) % 1 + 1) % 1, 0.5]);
       else if (CG_CURVES[cgS.curve].neutral != null && !custom && !P.length) v[1] = 0.5;
       P.push(v); P.sort((a, b) => a[0] - b[0]); i = P.indexOf(v);
     }
