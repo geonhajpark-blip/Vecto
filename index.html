@@ -804,6 +804,37 @@
   .cg-cbar .mut{color:var(--muted);font-size:11.5px;margin-right:2px}
   #cgCurve{flex:1;width:100%;min-height:150px;cursor:crosshair;touch-action:none}
   .cg-scopebox{flex:1;min-height:0;display:grid;place-items:center;padding:8px}
+  .cg-area{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px 24px;align-items:start}
+  .cg-area section{display:flex;flex-direction:column;gap:7px}
+  .cg-area .cg-ah{display:flex;align-items:center;gap:8px;font-weight:900}
+  .cg-area .cg-ah .btn{margin-left:auto}
+  .cg-area .seg{flex:none}
+  .cg-area .cg-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .cg-area .mut{color:var(--muted);font-size:11.5px;line-height:1.4}
+  .cg-sw{width:22px;height:22px;border:1px solid var(--line);flex:none;background:repeating-conic-gradient(#555 0 25%,#333 0 50%) 0 0/8px 8px}
+  .cg-help{border:1px solid var(--line);background:var(--panel2)}
+  .cg-help summary{cursor:pointer;padding:5px 8px;font-weight:700;font-size:12px;list-style:none}
+  .cg-help summary::before{content:'▸ ';color:var(--muted)}
+  .cg-help[open] summary::before{content:'▾ '}
+  .cg-help-b{display:flex;gap:14px;padding:2px 10px 10px;align-items:flex-start}
+  .cg-help-b p{margin:0 0 5px;font-size:12px;line-height:1.45;color:var(--muted)}
+  .cg-help-b p b{color:var(--text)}
+  .cg-help-b figure{margin:0;flex:none;text-align:center;font-size:10.5px;color:var(--muted)}
+  .cg-help-b svg{display:block;width:150px;height:70px;border:1px solid var(--line);margin-bottom:3px}
+  #cgView.area{cursor:crosshair}
+  #cgChan{flex:none}
+  #cgChan button{flex:none;width:auto;min-width:26px;padding:0 7px;white-space:nowrap}
+  #cgChan button[data-c=r].on{background:#c33;border-color:#c33}
+  #cgChan button[data-c=g].on{background:#2a9a45;border-color:#2a9a45}
+  #cgChan button[data-c=b].on{background:#3d63d8;border-color:#3d63d8}
+  .cg-chanlbl{position:absolute;left:10px;top:8px;font-size:11px;font-weight:900;color:#fff;background:rgba(0,0,0,.55);padding:2px 7px;pointer-events:none}
+  .cg-viewer{position:relative}
+  .cg-scopes .cg-help{margin:0 8px 6px}
+  .cg-scopes .cg-help-b{display:block;max-height:92px;overflow:auto}
+  .cg-scopes .cg-help-b p{font-size:11.5px}
+  .cg-nodes .cg-gwrap{flex:1;min-height:0;overflow:auto;background:#15161a}
+  .cg-nodes .cg-gwrap #cgGraph{display:block;height:100%;min-width:100%}
+  #cgView.pick{cursor:copy}
   .cg-learn{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 16px;font-size:12px;line-height:1.45}
   .cg-learn b{display:block;margin-bottom:2px}
   .cg-learn p{margin:0;color:var(--muted)}
@@ -1205,22 +1236,23 @@
     <button class="btn mini" id="cgDone" title="Back to Design (Esc)">← Design</button>
     <b class="cg-title">Color</b><span class="cg-target" id="cgTarget"></span>
     <span class="spacer"></span>
-    <button class="btn mini" id="cgBypass" title="Before / after: show the picture without the grade (B)">Before</button>
+    <div class="seg sm" id="cgChan" title="Viewer channels, like Nuke: press R, G, B, A, Y to view one channel; press it again for RGB"><button data-c="rgb" class="on">RGB</button><button data-c="r">R</button><button data-c="g">G</button><button data-c="b">B</button><button data-c="a">A</button><button data-c="y" title="Luminance (Y)">Luma</button><button data-c="matte" title="The selected node's area as black & white (M)">Matte</button><button data-c="depth" title="Depth map: white = far, black = near (Z)">Depth</button></div>
+    <button class="btn mini" id="cgBypass" title="Before / after: show the picture without the grade (Shift D)">Before</button>
     <button class="btn mini" id="cgSplit" title="Split screen: left half before, right half after">Split</button>
     <button class="btn mini" id="cgResetAll" title="Start the grade over with one empty node">Reset grade</button>
   </header>
-  <div class="cg-viewer"><canvas id="cgView"></canvas></div>
+  <div class="cg-viewer"><canvas id="cgView"></canvas><span class="cg-chanlbl" id="cgChanLbl" hidden></span></div>
   <div class="cg-nodes">
     <div class="cg-bar"><b>Nodes</b><span class="spacer"></span>
       <button class="btn mini" id="cgAddNode" title="Add a node after the selected one (Alt S)">+ Node</button>
       <button class="btn mini" id="cgNodeOn" title="Turn the selected node off / on to compare (⌘D)">Turn off</button>
       <button class="btn mini" id="cgNodeReset" title="Clear everything in the selected node">Reset</button>
       <button class="btn mini" id="cgNodeDel" title="Delete the selected node">Delete</button></div>
-    <svg id="cgGraph"></svg>
+    <div class="cg-gwrap"><svg id="cgGraph"></svg></div>
     <div class="cg-note">Click a node to edit it · drag to move · double-click to rename</div>
   </div>
   <div class="cg-tools">
-    <div class="cg-bar"><div class="seg sm" id="cgTabs"><button data-t="prim">Primaries</button><button data-t="curves">Curves</button><button data-t="learn">Learn</button></div>
+    <div class="cg-bar"><div class="seg sm" id="cgTabs"><button data-t="prim">Primaries</button><button data-t="curves">Curves</button><button data-t="area" title="Grade only part of the picture: draw a shape or pick a colour">Area</button><button data-t="learn">Learn</button></div>
       <span class="cg-nodename" id="cgNodeName"></span></div>
     <div id="cgTool"></div>
     <div class="cg-hint" id="cgHint"></div>
@@ -1228,6 +1260,7 @@
   <div class="cg-scopes">
     <div class="cg-bar"><div class="seg sm" id="cgScopeTabs"><button data-s="wave">Waveform</button><button data-s="parade">Parade</button><button data-s="vector">Vector</button><button data-s="hist">Histogram</button></div></div>
     <div class="cg-scopebox"><canvas id="cgScope"></canvas></div>
+    <details class="cg-help" id="cgScopeHelp"><summary>How to read this scope</summary><div class="cg-help-b" id="cgScopeHelpB"></div></details>
     <div class="cg-hint" id="cgScopeInfo"></div>
   </div>
   <input id="cgRename" hidden maxlength="30">
@@ -9214,6 +9247,110 @@ function cgApplyLUT(img, lut) {
   }
   return img;
 }
+// ---- areas: a node can grade only part of the picture (a drawn window and/or a picked colour range) ----
+const cgHasArea = n => !!(n.win || (n.qual && n.qual.on) || (n.depth && n.depth.on));
+function cgBoxBlur(a, W, H, r) {   // three box blurs ≈ a soft gaussian edge
+  r = Math.round(r); if (r < 1) return a;
+  const t = new Float32Array(a.length), k = 1 / (2 * r + 1);
+  for (let pass = 0; pass < 3; pass++) {
+    for (let y = 0; y < H; y++) { const o = y * W; let s = 0; for (let x = -r; x <= r; x++) s += a[o + Math.min(W - 1, Math.max(0, x))]; for (let x = 0; x < W; x++) { t[o + x] = s * k; s += a[o + Math.min(W - 1, x + r + 1)] - a[o + Math.max(0, x - r)]; } }
+    for (let x = 0; x < W; x++) { let s = 0; for (let y = -r; y <= r; y++) s += t[Math.min(H - 1, Math.max(0, y)) * W + x]; for (let y = 0; y < H; y++) { a[y * W + x] = s * k; s += t[Math.min(H - 1, y + r + 1) * W + x] - t[Math.max(0, y - r) * W + x]; } }
+  }
+  return a;
+}
+function cgWinPath(x, w, W, H) {
+  x.beginPath();
+  if (w.shape === 'circle') x.ellipse(w.cx * W, w.cy * H, Math.max(0.5, w.w * W / 2), Math.max(0.5, w.h * H / 2), 0, 0, Math.PI * 2);
+  else if (w.shape === 'rect') x.rect((w.cx - w.w / 2) * W, (w.cy - w.h / 2) * H, w.w * W, w.h * H);
+  else if (w.pts && w.pts.length > 2) { w.pts.forEach((p, i) => i ? x.lineTo(p[0] * W, p[1] * H) : x.moveTo(p[0] * W, p[1] * H)); x.closePath(); }
+}
+const cgWinCache = new Map();
+function cgWinMask(w, W, H) {
+  const key = JSON.stringify(w) + W + 'x' + H;
+  let a = cgWinCache.get(key);
+  if (a) return a;
+  const c = mkCanvas(W, H), x = c.getContext('2d', { willReadFrequently: true });
+  x.fillStyle = '#fff'; cgWinPath(x, w, W, H); x.fill();
+  const d = x.getImageData(0, 0, W, H).data;
+  a = new Float32Array(W * H);
+  for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3] / 255;
+  cgBoxBlur(a, W, H, (w.soft || 0) * Math.min(W, H) / 3);
+  if (w.inv) for (let i = 0; i < a.length; i++) a[i] = 1 - a[i];
+  if (cgWinCache.size > 6) cgWinCache.delete(cgWinCache.keys().next().value);
+  cgWinCache.set(key, a);
+  return a;
+}
+const cgSmooth = (a, b, v) => { if (b <= a) return v >= b ? 1 : 0; const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+function cgHSL(r, g, b) {   // 0..1 in; hue 0..1 (red = 0), chroma-style saturation, lightness
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), c = mx - mn;
+  let h = 0;
+  if (c > 1e-6) { h = mx === r ? ((g - b) / c) % 6 : mx === g ? (b - r) / c + 2 : (r - g) / c + 4; h /= 6; if (h < 0) h += 1; }
+  return [h, c, (mx + mn) / 2];
+}
+function cgQualMask(q, d, n) {
+  const a = new Float32Array(n), sf = Math.max(0.02, q.soft == null ? 0.5 : q.soft);
+  for (let k = 0, j = 0; k < n; k++, j += 4) {
+    const [h, s, l] = cgHSL(d[j] / 255, d[j + 1] / 255, d[j + 2] / 255);
+    let dh = Math.abs(h - q.hue); if (dh > 0.5) dh = 1 - dh;
+    const wh = 1 - cgSmooth(q.hw, q.hw + sf * 0.12, dh);
+    const ws = cgSmooth(q.smin - sf * 0.15, q.smin, s);
+    const wl = cgSmooth(q.lmin - sf * 0.15, q.lmin, l) * (1 - cgSmooth(q.lmax, q.lmax + sf * 0.15, l));
+    a[k] = q.inv ? 1 - wh * ws * wl : wh * ws * wl;
+  }
+  return a;
+}
+// depth: 0 = near, 1 = far. 'grad' = a near→far line you draw; 'haze' = estimated from atmospheric haze (dark-channel prior, outdoor photos)
+function cgDepthMap(dp, d, W, H) {
+  const n = W * H, out = new Float32Array(n);
+  if (dp.src === 'grad') {
+    const ax = dp.a[0] * W, ay = dp.a[1] * H, vx = (dp.b[0] - dp.a[0]) * W, vy = (dp.b[1] - dp.a[1]) * H, L2 = vx * vx + vy * vy || 1;
+    for (let y = 0, k = 0; y < H; y++) for (let x = 0; x < W; x++, k++) out[k] = Math.min(1, Math.max(0, ((x - ax) * vx + (y - ay) * vy) / L2));
+    return out;
+  }
+  const f = Math.max(1, Math.round(Math.min(W, H) / 160)), w = Math.ceil(W / f), h = Math.ceil(H / f);
+  let dc = new Float32Array(w * h).fill(1);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const j = (y * W + x) * 4, v = Math.min(d[j], d[j + 1], d[j + 2]) / 255, q = (y / f | 0) * w + (x / f | 0); if (v < dc[q]) dc[q] = v; }
+  const r = Math.max(1, Math.round(Math.min(w, h) * 0.03)), t = new Float32Array(w * h);   // min filter = the "dark channel"
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let m = 1; for (let i = Math.max(0, x - r); i <= Math.min(w - 1, x + r); i++) m = Math.min(m, dc[y * w + i]); t[y * w + x] = m; }
+  for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) { let m = 1; for (let i = Math.max(0, y - r); i <= Math.min(h - 1, y + r); i++) m = Math.min(m, t[i * w + x]); dc[y * w + x] = m; }
+  const sorted = Float32Array.from(dc).sort(), A = Math.max(0.1, sorted[Math.floor(sorted.length * 0.999)]);
+  let mx = 1e-6;
+  for (let i = 0; i < dc.length; i++) { const tr = Math.min(1, Math.max(0.05, 1 - 0.95 * dc[i] / A)); dc[i] = -Math.log(tr); if (dc[i] > mx) mx = dc[i]; }
+  for (let i = 0; i < dc.length; i++) dc[i] /= mx;
+  cgBoxBlur(dc, w, h, r);
+  for (let y = 0, k = 0; y < H; y++) { const fy = Math.min(h - 1, Math.max(0, (y + 0.5) / f - 0.5)), y0 = fy | 0, y1 = Math.min(h - 1, y0 + 1), ty = fy - y0;
+    for (let x = 0; x < W; x++, k++) { const fx = Math.min(w - 1, Math.max(0, (x + 0.5) / f - 0.5)), x0 = fx | 0, x1 = Math.min(w - 1, x0 + 1), tx = fx - x0;
+      const a = dc[y0 * w + x0] + (dc[y0 * w + x1] - dc[y0 * w + x0]) * tx, b = dc[y1 * w + x0] + (dc[y1 * w + x1] - dc[y1 * w + x0]) * tx; out[k] = a + (b - a) * ty; } }
+  return out;
+}
+function cgDepthMask(dp, depth) {   // how much of the node applies at each depth
+  const a = new Float32Array(depth.length), s = dp.start, e = dp.end;
+  for (let k = 0; k < a.length; k++) { let w = e === s ? (depth[k] >= s ? 1 : 0) : Math.min(1, Math.max(0, (depth[k] - s) / (e - s))); a[k] = dp.inv ? 1 - w : w; }
+  return a;
+}
+// the whole grade: runs of plain nodes become one LUT; a node with an area is graded alone and blended in through its mask
+function cgGrade(img, nodes, onMask) {
+  const d = img.data, n = d.length / 4;
+  let run = [];
+  const flush = () => { if (run.length && !cgIsIdentity(run)) cgApplyLUT(img, cgBuildLUT(run)); run = []; };
+  nodes.forEach((nd, i) => {
+    if (nd.on === false) return;
+    if (!cgHasArea(nd)) { run.push(nd); return; }
+    flush();
+    const before = new Uint8ClampedArray(d);
+    let m = nd.win ? cgWinMask(nd.win, img.width, img.height) : null;
+    const mul = q => { if (m) { const mm = new Float32Array(n); for (let k = 0; k < n; k++) mm[k] = m[k] * q[k]; m = mm; } else m = q; };
+    if (nd.qual && nd.qual.on) mul(cgQualMask(nd.qual, before, n));
+    let depth = null;
+    if (nd.depth && nd.depth.on) { depth = cgDepthMap(nd.depth, before, img.width, img.height); mul(cgDepthMask(nd.depth, depth)); }
+    if (onMask) onMask(i, m, before, depth);
+    if (cgIsIdentity([nd])) return;
+    cgApplyLUT(img, cgBuildLUT([nd]));
+    for (let k = 0, j = 0; k < n; k++, j += 4) { const t = m[k]; if (t >= 0.999) continue; d[j] = before[j] + (d[j] - before[j]) * t; d[j + 1] = before[j + 1] + (d[j + 1] - before[j + 1]) * t; d[j + 2] = before[j + 2] + (d[j + 2] - before[j + 2]) * t; }
+  });
+  flush();
+  return img;
+}
 const cgIsIdentity = nodes => !nodes.length || nodes.every(n => n.on === false || JSON.stringify({ p: n.prim, c: n.curves }) === JSON.stringify({ p: cgDefaultNode().prim, c: cgDefaultNode().curves }));
 EFFECTS.grade = {
   name: 'Color grade',
@@ -9222,15 +9359,13 @@ EFFECTS.grade = {
   run(c, p) {
     const nodes = Array.isArray(p.nodes) ? p.nodes : [];
     if (cgIsIdentity(nodes)) return c;
-    const img = pixels(c);
-    cgApplyLUT(img, cgBuildLUT(nodes));
-    return toCanvas(img);
+    return toCanvas(cgGrade(pixels(c), nodes));
   }
 };
 $('#fxAdd').add(new Option('Color grade', 'grade'));
 
 // ---------- the Color page ----------
-const cgS = { open: false, T: null, eff: null, created: false, sel: 0, tool: 'prim', curve: 'y', scope: 'wave', bypass: false, split: false,
+const cgS = { chan: 'rgb', shape: 'circle', pick: false, showMask: false, helpOpen: false, open: false, T: null, eff: null, created: false, sel: 0, tool: 'prim', curve: 'y', scope: 'wave', bypass: false, split: false,
   src: null, view: null, undo: [], redo: [], raf: 0, drag: null };
 const cgNode = () => cgS.eff.nodes[cgS.sel];
 function cgTarget() {
@@ -9309,16 +9444,128 @@ function cgRenderView() {
   tx.imageSmoothingQuality = 'high'; tx.drawImage(sc, 0, 0, cv.width, cv.height);
   const raw = tx.getImageData(0, 0, cv.width, cv.height);
   const graded = new ImageData(new Uint8ClampedArray(raw.data), raw.width, raw.height);
-  if (!cgIsIdentity(cgS.eff.nodes)) cgApplyLUT(graded, cgBuildLUT(cgS.eff.nodes));
+  let selMask = null, selDepth = null;
+  if (!cgIsIdentity(cgS.eff.nodes) || cgHasArea(cgNode())) cgGrade(graded, cgS.eff.nodes, (i, m, bf, dz) => { if (i === cgS.sel) { selMask = m; selDepth = dz; } });
+  cgS.viewRaw = raw;
   ctx.clearRect(0, 0, cv.width, cv.height);
-  ctx.putImageData(cgS.bypass ? raw : graded, 0, 0);
+  let shown = cgS.bypass ? raw : graded;
+  if (cgS.showMask && selMask && !cgS.bypass) {   // highlight: the area in colour, everything else dimmed grey
+    const o = new ImageData(new Uint8ClampedArray(graded.data), graded.width, graded.height), d = o.data;
+    for (let k = 0, j = 0; k < selMask.length; k++, j += 4) { const t = selMask[k], gr = (d[j] * 0.3 + d[j + 1] * 0.59 + d[j + 2] * 0.11) * 0.35 + 20; for (let c = 0; c < 3; c++) d[j + c] = gr + (d[j + c] - gr) * t; }
+    shown = o;
+  }
+  const ch = cgS.chan || 'rgb';
+  if (ch !== 'rgb') {   // Nuke-style single-channel view: shown as greyscale
+    const o = new ImageData(shown.width, shown.height), d = o.data, sd = shown.data;
+    let g = null;
+    if (ch === 'matte') g = selMask;
+    else if (ch === 'depth') g = selDepth || cgDepthMap(cgNode().depth && cgNode().depth.src === 'grad' ? cgNode().depth : { src: 'haze' }, raw.data, raw.width, raw.height);
+    for (let k = 0, j = 0; j < d.length; k++, j += 4) {
+      const v = ch === 'r' ? sd[j] : ch === 'g' ? sd[j + 1] : ch === 'b' ? sd[j + 2] : ch === 'a' ? sd[j + 3] : ch === 'y' ? sd[j] * 0.2126 + sd[j + 1] * 0.7152 + sd[j + 2] * 0.0722 : g ? g[k] * 255 : 255;
+      d[j] = d[j + 1] = d[j + 2] = v; d[j + 3] = 255;
+    }
+    shown = o;
+  }
+  const lb = $('#cgChanLbl');
+  lb.hidden = ch === 'rgb';
+  lb.textContent = { r: 'RED', g: 'GREEN', b: 'BLUE', a: 'ALPHA', y: 'LUMA (Y)', matte: selMask ? 'MATTE · node ' + String(cgS.sel + 1).padStart(2, '0') : 'MATTE · node has no area (all white)', depth: (selDepth ? 'DEPTH · node ' + String(cgS.sel + 1).padStart(2, '0') : 'DEPTH · haze estimate') + ' · black = near, white = far' }[ch] || '';
+  ctx.putImageData(shown, 0, 0);
   if (cgS.split && !cgS.bypass) {
     const half = Math.round(cv.width / 2);
     ctx.putImageData(raw, 0, 0, 0, 0, half, cv.height);
     ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillRect(half, 0, Math.max(1, dpr), cv.height);
   }
+  cgDrawWinOverlay(ctx, W, H, dpr);
+  cv.classList.toggle('area', cgS.tool === 'area');
+  cv.classList.toggle('pick', !!cgS.pick);
   cgRenderScope(cgS.bypass ? raw : graded);
 }
+// outline of the selected node's window, with corner handles and a dashed softness edge
+function cgDrawWinOverlay(ctx, W, H, dpr) {
+  const nd = cgS.eff.nodes[cgS.sel], dp = nd && nd.depth;
+  if (dp && dp.on && dp.src === 'grad' && !cgS.bypass) {   // near → far line
+    ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const ax = dp.a[0] * W, ay = dp.a[1] * H, bx = dp.b[0] * W, by = dp.b[1] * H;
+    ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+    ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 1.4; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]);
+    ctx.font = '700 10px Switzer, sans-serif'; ctx.textBaseline = 'middle';
+    for (const [x, y, t] of [[ax, ay, 'NEAR'], [bx, by, 'FAR']]) { ctx.fillStyle = '#ffd54a'; ctx.strokeStyle = '#000'; ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#000'; ctx.fillRect(x + 8, y - 7, ctx.measureText(t).width + 8, 14); ctx.fillStyle = '#ffd54a'; ctx.fillText(t, x + 12, y); }
+    ctx.restore();
+  }
+  const w = nd && nd.win;
+  if (!w || cgS.bypass) return;
+  ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const line = (col, wd, dash) => { ctx.strokeStyle = col; ctx.lineWidth = wd; ctx.setLineDash(dash || []); ctx.stroke(); };
+  cgWinPath(ctx, w, W, H); line('rgba(0,0,0,.6)', 3); cgWinPath(ctx, w, W, H); line('#fff', 1.3);
+  const sp = (w.soft || 0) * Math.min(W, H) / 2;
+  if (sp > 2 && w.shape !== 'free') {
+    const o = { ...w, w: w.w + 2 * sp / W, h: w.h + 2 * sp / H };
+    cgWinPath(ctx, o, W, H); line('rgba(255,255,255,.55)', 1, [4, 4]);
+  }
+  if (w.shape !== 'free') for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const x = (w.cx + sx * w.w / 2) * W, y = (w.cy + sy * w.h / 2) * H;
+    ctx.setLineDash([]); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.fillRect(x - 4, y - 4, 8, 8); ctx.strokeRect(x - 4, y - 4, 8, 8);
+  }
+  const cx = w.cx * W, cy = w.cy * H;
+  ctx.setLineDash([]); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx - 5, cy); ctx.lineTo(cx + 5, cy); ctx.moveTo(cx, cy - 5); ctx.lineTo(cx, cy + 5); ctx.stroke();
+  ctx.restore();
+}
+// drawing, moving and resizing windows, and picking a colour, right on the picture
+$('#cgView').addEventListener('pointerdown', e => {
+  if (e.button !== 0 || !cgS.open) return;
+  const cv = $('#cgView'), r = cv.getBoundingClientRect(), W = r.width, H = r.height;
+  const at = ev => [Math.min(1, Math.max(0, (ev.clientX - r.left) / W)), Math.min(1, Math.max(0, (ev.clientY - r.top) / H))];
+  const [u, v] = at(e), n = cgNode();
+  if (cgS.pick) {   // sample the colour as it arrives at this node
+    const raw = cgS.viewRaw; if (!raw) return;
+    const img = new ImageData(new Uint8ClampedArray(raw.data), raw.width, raw.height);
+    cgGrade(img, cgS.eff.nodes.slice(0, cgS.sel));
+    const px = Math.min(img.width - 1, u * img.width | 0), py = Math.min(img.height - 1, v * img.height | 0);
+    let R = 0, G = 0, B = 0, c = 0;   // average a small 5×5 patch
+    for (let y = Math.max(0, py - 2); y <= Math.min(img.height - 1, py + 2); y++) for (let x = Math.max(0, px - 2); x <= Math.min(img.width - 1, px + 2); x++) { const j = (y * img.width + x) * 4; R += img.data[j]; G += img.data[j + 1]; B += img.data[j + 2]; c++; }
+    const [h, s, l] = cgHSL(R / c / 255, G / c / 255, B / c / 255);
+    cgBegin();
+    n.qual = { on: true, hue: h, hw: 0.05, smin: Math.max(0.03, s * 0.45), lmin: Math.max(0, l - 0.3), lmax: Math.min(1, l + 0.3), soft: 0.5, inv: false, col: [R / c | 0, G / c | 0, B / c | 0] };
+    cgS.pick = false; cgS.showMask = true;
+    cgPush(); cgRenderAll(); return;
+  }
+  const dp = n.depth;
+  const dEnd = dp && dp.on && dp.src === 'grad' && ['a', 'b'].find(k => Math.hypot((dp[k][0] - u) * W, (dp[k][1] - v) * H) < 9);
+  if (dEnd || (cgS.tool === 'area' && cgS.shape === 'depth')) {
+    e.preventDefault(); cv.setPointerCapture(e.pointerId); cgBegin();
+    if (!dEnd) n.depth = { ...(dp || { start: 0.35, end: 0.75, inv: false }), on: true, src: 'grad', a: [u, v], b: [u, v] };
+    const key = dEnd || 'b';
+    const mv = ev => { n.depth[key] = at(ev); cgChanged(); };
+    const up = () => { cv.removeEventListener('pointermove', mv); cv.removeEventListener('pointerup', up); cv.removeEventListener('pointercancel', up);
+      const q = n.depth; if (Math.hypot((q.a[0] - q.b[0]) * W, (q.a[1] - q.b[1]) * H) < 6) { if (dp) n.depth = dp; else delete n.depth; }
+      if (!dEnd) cgS.shape = 'circle';
+      cgPush(); cgRenderAll(); };
+    cv.addEventListener('pointermove', mv); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    return;
+  }
+  const w = n.win;
+  const inside = w && (() => { const x = cv.getContext('2d'); x.save(); x.setTransform(1, 0, 0, 1, 0, 0); cgWinPath(x, w, W, H); const ok = x.isPointInPath(u * W, v * H); x.restore(); return ok; })();
+  const corner = w && w.shape !== 'free' && [[-1, -1], [1, -1], [1, 1], [-1, 1]].find(([sx, sy]) => Math.abs((w.cx + sx * w.w / 2) * W - u * W) < 8 && Math.abs((w.cy + sy * w.h / 2) * H - v * H) < 8);
+  let mode = corner ? 'size' : inside ? 'move' : cgS.tool === 'area' && cgS.shape && cgS.shape !== 'depth' ? 'draw' : null;
+  if (!mode) return;
+  e.preventDefault(); cv.setPointerCapture(e.pointerId); cgBegin();
+  const o = w ? JSON.parse(JSON.stringify(w)) : null;
+  if (mode === 'draw') n.win = { shape: cgS.shape, cx: u, cy: v, w: 0, h: 0, soft: o ? o.soft : 0.06, inv: false, ...(cgS.shape === 'free' ? { pts: [[u, v]] } : {}) };
+  const mv = ev => {
+    const [x, y] = at(ev), nw = n.win;
+    if (mode === 'move') { const dx = x - u, dy = y - v; nw.cx = o.cx + dx; nw.cy = o.cy + dy; if (o.pts) nw.pts = o.pts.map(p => [p[0] + dx, p[1] + dy]); }
+    else if (mode === 'size') { nw.w = Math.max(0.01, Math.abs(x - o.cx) * 2); nw.h = Math.max(0.01, Math.abs(y - o.cy) * 2); if (ev.shiftKey) { const m = Math.max(nw.w * W, nw.h * H); nw.w = m / W; nw.h = m / H; } }
+    else if (nw.shape === 'free') { const q = nw.pts[nw.pts.length - 1]; if (Math.hypot((x - q[0]) * W, (y - q[1]) * H) > 3) nw.pts.push([x, y]); const xs = nw.pts.map(p => p[0]), ys = nw.pts.map(p => p[1]); nw.cx = (Math.min(...xs) + Math.max(...xs)) / 2; nw.cy = (Math.min(...ys) + Math.max(...ys)) / 2; nw.w = Math.max(...xs) - Math.min(...xs); nw.h = Math.max(...ys) - Math.min(...ys); }
+    else { let ww = Math.abs(x - u), hh = Math.abs(y - v); if (ev.shiftKey) { const m = Math.max(ww * W, hh * H); ww = m / W; hh = m / H; } nw.w = ww; nw.h = hh; nw.cx = u + Math.sign(x - u || 1) * ww / 2; nw.cy = v + Math.sign(y - v || 1) * hh / 2; }
+    cgChanged();
+  };
+  const up = () => {
+    cv.removeEventListener('pointermove', mv); cv.removeEventListener('pointerup', up); cv.removeEventListener('pointercancel', up);
+    if (mode === 'draw' && (n.win.w * W < 6 || n.win.h * H < 6)) n.win = o;   // a click, not a drag: keep what was there
+    cgPush(); cgRenderAll();
+  };
+  cv.addEventListener('pointermove', mv); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+});
 function cgRenderScope(img) {
   const cv = $('#cgScope'), box = cv.parentElement.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   const W = Math.max(50, Math.floor(box.width - 16)), H = Math.max(50, Math.floor(box.height - 16));
@@ -9395,7 +9642,15 @@ function cgRenderScope(img) {
     ctx.strokeStyle = 'rgba(255,255,255,.12)'; for (const f of [0.25, 0.5, 0.75]) { ctx.beginPath(); ctx.moveTo(f * W + .5, 0); ctx.lineTo(f * W + .5, H); ctx.stroke(); }
   }
   $('#cgScopeInfo').textContent = CG_SCOPE_INFO[mode];
+  $('#cgScopeHelpB').innerHTML = CG_SCOPE_HELP[mode];
+  $('#cgScopeHelp summary').textContent = 'How to read the ' + { wave: 'Waveform', parade: 'Parade', vector: 'Vectorscope', hist: 'Histogram' }[mode];
 }
+const CG_SCOPE_HELP = {
+  wave: '<p><b>What it shows.</b> Every column of the picture becomes a column of dots, in the same place left-to-right. Height = brightness: 0 is black, 100 is white.</p><p><b>Look out for.</b> Dots squashed flat on 0 or 100 = crushed shadows / blown highlights (detail gone). A narrow band in the middle = flat, low-contrast picture. Skin usually sits around 40–70.</p><p><b>Used for.</b> Setting black and white points with Lift, Gain and Custom curves, judging contrast, and matching the brightness of two pictures.</p>',
+  parade: '<p><b>What it shows.</b> Three waveforms side by side: red, green and blue channels.</p><p><b>Look out for.</b> Something that should be neutral (white wall, grey road, black shadows) should have the three channels at the same height. If blue is higher in the shadows the shadows are blue; if red is higher at the top the highlights are warm.</p><p><b>Used for.</b> White balance and fixing colour casts — move Offset, Lift, Gamma and Gain until the channels line up, then add a look on purpose.</p>',
+  vector: '<p><b>What it shows.</b> Colour only, no brightness. The angle is the hue (R, Y, G, C, B, M around the edge), the distance from the centre is saturation.</p><p><b>Look out for.</b> Neutral pictures sit around the centre; a blob leaning one way = a colour cast. Spikes toward the edge = very saturated colours (may look garish or not print well). Skin of every tone should lie on the dashed skin line.</p><p><b>Used for.</b> Checking saturation, skin tones and balance — and seeing Hue vs Hue / Hue vs Sat moves directly.</p>',
+  hist: '<p><b>What it shows.</b> How many pixels there are at each brightness (left = dark, right = bright), per channel.</p><p><b>Look out for.</b> A tall wall pressed against the left or right edge = clipped detail. Big gaps or comb teeth = banding from pushing the picture too hard. Mostly on the left = dark (low-key) picture, mostly on the right = bright (high-key).</p><p><b>Used for.</b> A quick check of exposure and clipping. For exact decisions the Waveform is more useful, because it also shows <i>where</i> in the picture the values are.</p>',
+};
 const CG_SCOPE_INFO = {
   wave: 'Waveform: left-to-right is the picture left-to-right, height is brightness. Keep blacks just above 0 and whites below 100.',
   parade: 'Parade: the same as the waveform for red, green and blue side by side. If all three line up at the bottom and top, the image is neutral.',
@@ -9406,7 +9661,10 @@ const CG_SCOPE_INFO = {
 // ---- node graph ----
 function cgRenderNodes() {
   const svg = $('#cgGraph'), nodes = cgS.eff.nodes, box = svg.getBoundingClientRect();
-  const NW = 96, NH = 58, inX = 10, outX = Math.max(box.width - 26, 0), midY = 60;
+  const NW = 96, NH = 58, inX = 10, need = Math.max(...nodes.map(n => n.x)) + NW + 60;
+  const wrapW = svg.parentElement.clientWidth;
+  svg.style.width = Math.max(wrapW, need) + 'px';
+  const outX = Math.max(wrapW, need) - 26, midY = 60;
   let h = '';
   const port = (x, y, c) => `<circle cx="${x}" cy="${y}" r="5" fill="${c}"/>`;
   // links: input -> 01 -> 02 ... -> output
@@ -9423,12 +9681,21 @@ function cgRenderNodes() {
       <rect width="${NW}" height="${NH}"/>
       <text x="7" y="15" class="cg-id">${id}</text>
       <text x="7" y="33" class="cg-lbl">${lbl.slice(0, 14)}</text>
-      <text x="7" y="49" class="cg-sub">${off ? 'off' : ''}</text>
+      <text x="7" y="49" class="cg-sub">${off ? 'off' : cgAreaLabel(n)}</text>
       ${port(0, NH / 2, '#9aa3b5')}${port(NW, NH / 2, '#9aa3b5')}</g>`;
   });
   svg.innerHTML = h;
+  const sn = nodes[cgS.sel], wr = svg.parentElement;   // keep the selected node in view
+  if (sn && (sn.x + NW + 30 > wr.scrollLeft + wr.clientWidth || sn.x - 20 < wr.scrollLeft)) wr.scrollLeft = Math.max(0, sn.x + NW / 2 - wr.clientWidth / 2);
   $('#cgNodeOn').textContent = cgNode().on === false ? 'Turn on' : 'Turn off';
   $('#cgNodeDel').disabled = nodes.length < 2;
+}
+function cgAreaLabel(n) {
+  const p = [];
+  if (n.win) p.push({ circle: 'circle', rect: 'rectangle', free: 'freehand' }[n.win.shape]);
+  if (n.qual && n.qual.on) p.push('colour');
+  if (n.depth && n.depth.on) p.push('depth');
+  return p.length ? '◐ ' + p.join(' + ') : '';
 }
 function cgNodeSummary(n) {
   const d = cgDefaultNode(), parts = [];
@@ -9457,7 +9724,7 @@ function cgDeleteNode() {
   toast('Node ' + (gone.label || 'deleted'));
 }
 function cgToggleNode() { cgBegin(); const n = cgNode(); n.on = n.on === false; cgPush(); cgRenderAll(); }
-function cgResetNode() { cgBegin(); const n = cgNode(), d = cgDefaultNode(); n.prim = d.prim; n.curves = d.curves; cgPush(); cgRenderAll(); }
+function cgResetNode() { cgBegin(); const n = cgNode(), d = cgDefaultNode(); n.prim = d.prim; n.curves = d.curves; delete n.win; delete n.qual; delete n.depth; cgPush(); cgRenderAll(); }
 $('#cgGraph').addEventListener('pointerdown', e => {
   const g = e.target.closest('.cg-node'); if (!g) return;
   const i = +g.dataset.i, n = cgS.eff.nodes[i];
@@ -9586,7 +9853,9 @@ function cgRenderTools() {
     $('#cgHint').textContent = 'Primaries: balance first (Offset), then set black and white points with Lift and Gain, then the look with Gamma. Watch the parade while you do it.';
   } else if (cgS.tool === 'curves') {
     host.innerHTML = `<div class="cg-curves"><div class="cg-cmodes">${['y', 'hh', 'hs', 'hl', 'ls', 'ss'].map(k => `<button data-c="${k}">${k === 'y' ? 'Custom' : CG_CURVES[k].name}</button>`).join('')}</div>
-      <div class="cg-cmain"><div class="cg-cbar"></div><canvas id="cgCurve"></canvas></div></div>`;
+      <div class="cg-cmain"><div class="cg-cbar"></div>${cgCurveHelpHTML(['y', 'r', 'g', 'b'].includes(cgS.curve) ? 'y' : cgS.curve)}<canvas id="cgCurve"></canvas></div></div>`;
+    const hd = host.querySelector('.cg-help');
+    hd.ontoggle = () => { cgS.helpOpen = hd.open; cgDrawCurve(); };
     const custom = ['y', 'r', 'g', 'b'].includes(cgS.curve);
     host.querySelectorAll('.cg-cmodes button').forEach(b => { b.classList.toggle('on', b.dataset.c === (custom ? 'y' : cgS.curve)); b.onclick = () => { cgS.curve = b.dataset.c; cgRenderTools(); }; });
     const bar = host.querySelector('.cg-cbar');
@@ -9606,10 +9875,92 @@ function cgRenderTools() {
     $('#cgHint').textContent = custom
       ? 'Custom curves: x = input brightness, y = output. An S-shape adds contrast; lift the bottom-left for faded blacks. Click to add a point, drag it, double-click to remove.'
       : CG_CURVES[cgS.curve].name + ': ' + CG_CURVES[cgS.curve].yInfo + '. Click to add points (or use the colour dots), drag them, double-click to remove.';
+  } else if (cgS.tool === 'area') {
+    cgRenderArea(host, n);
   } else {
     host.innerHTML = CG_LEARN;
     $('#cgHint').textContent = 'A typical order: 1 balance → 2 contrast → 3 saturation → 4 fix single colours → 5 creative look, one node each.';
   }
+}
+// ---- Area tab: limit the selected node to a drawn shape and/or a colour ----
+function cgRenderArea(host, n) {
+  const w = n.win, q = n.qual;
+  const sl = (label, val, mn, mx, st, tip, set) => `<label class="cg-sl" title="${tip}"><span>${label}</span><input type="range" min="${mn}" max="${mx}" step="${st}" value="${val}" data-set="${set}"><input type="number" min="${mn}" max="${mx}" step="${st}" value="${(+val).toFixed(2)}" data-set="${set}"></label>`;
+  const sw = q && q.col ? `background:rgb(${q.col.join(',')})` : '';
+  host.innerHTML = `<div class="cg-area">
+    <section><div class="cg-ah">Shape (window)${w ? '<button class="btn mini" data-a="rmwin">Remove shape</button>' : ''}</div>
+      <div class="cg-row"><div class="seg sm" id="cgShapes">${[['circle', 'Circle'], ['rect', 'Rectangle'], ['free', 'Freehand']].map(([k, t]) => `<button data-k="${k}" class="${cgS.shape === k && cgS.tool === 'area' ? 'on' : ''}">${t}</button>`).join('')}</div>
+        <label class="cg-row" title="Grade everything outside the shape instead"><input type="checkbox" data-a="inv" ${w && w.inv ? 'checked' : ''} ${w ? '' : 'disabled'}> Outside</label></div>
+      ${w ? sl('Softness', w.soft || 0, 0, 0.5, 0.01, 'How gently the shape fades out at its edge', 'win.soft') : ''}
+      <div class="mut">${w ? 'Drag inside the shape to move it, drag a white corner to resize (Shift = keep it round / square). Draw again to replace it.' : 'Pick a shape, then drag on the picture to draw where this node works — like a selection. Freehand: draw around the area.'}</div>
+    </section>
+    <section><div class="cg-ah">Colour (qualifier)${q ? '<button class="btn mini" data-a="rmq">Remove colour</button>' : ''}</div>
+      <div class="cg-row"><button class="btn mini ${cgS.pick ? 'on' : ''}" data-a="pick" title="Then click a colour in the picture">${cgS.pick ? 'Click the picture…' : 'Pick colour'}</button><span class="cg-sw" style="${sw}"></span>
+        ${q ? `<label class="cg-row"><input type="checkbox" data-a="qon" ${q.on ? 'checked' : ''}> On</label><label class="cg-row" title="Grade every other colour instead"><input type="checkbox" data-a="qinv" ${q.inv ? 'checked' : ''}> Everything else</label>` : ''}</div>
+      ${q ? sl('Hue range', q.hw, 0.005, 0.5, 0.005, 'How many neighbouring colours are included', 'qual.hw') + sl('Min. sat.', q.smin, 0, 1, 0.01, 'Leave out greys and dull colours below this saturation', 'qual.smin') + sl('Darkest', q.lmin, 0, 1, 0.01, 'Leave out anything darker', 'qual.lmin') + sl('Brightest', q.lmax, 0, 1, 0.01, 'Leave out anything brighter', 'qual.lmax') + sl('Softness', q.soft, 0, 1, 0.01, 'How gently the selection fades out', 'qual.soft') : ''}
+      <div class="mut">${q ? 'Turn on <b>Highlight</b> to see exactly what is selected, then widen or narrow the ranges.' : 'Select by colour instead of by shape — e.g. click skin, a sky or a shirt. Works together with a shape: only that colour inside the shape.'}</div>
+    </section>
+    <section><div class="cg-ah">Depth${n.depth ? '<button class="btn mini" data-a="rmd">Remove depth</button>' : ''}</div>
+      <div class="cg-row"><button class="btn mini ${cgS.shape === 'depth' ? 'on' : ''}" data-a="dgrad" title="Drag on the picture from the nearest point to the farthest">Draw near → far</button><button class="btn mini ${n.depth && n.depth.src === 'haze' ? 'on' : ''}" data-a="dhaze" title="Estimate depth from haze: far-away things look lighter and less contrasty (works best on outdoor photos)">Estimate from haze</button>
+        ${n.depth ? `<label class="cg-row"><input type="checkbox" data-a="don" ${n.depth.on ? 'checked' : ''}> On</label><label class="cg-row" title="Swap: apply to near things instead of far"><input type="checkbox" data-a="dinv" ${n.depth.inv ? 'checked' : ''}> Near instead</label>` : ''}</div>
+      ${n.depth ? sl('Starts at', n.depth.start, 0, 1, 0.01, 'Depth where the effect begins (0 = nearest, 1 = farthest)', 'depth.start') + sl('Full at', n.depth.end, 0, 1, 0.01, 'Depth where the effect is at full strength', 'depth.end') : ''}
+      <div class="mut">${n.depth ? 'The node fades in from <b>Starts at</b> to <b>Full at</b>. Press <b>Depth</b> (or Z) above the picture to see the depth map, <b>Matte</b> (M) to see where the node applies. Example: grade this node darker / bluer to push the background away.' : 'Apply the node by distance — e.g. darker or hazier the farther away, or brighter up close. Draw a near → far line, or let it estimate depth from haze in an outdoor photo.'}</div>
+    </section>
+    <section><div class="cg-ah">See it</div>
+      <div class="cg-row"><button class="btn mini ${cgS.showMask ? 'on' : ''}" data-a="hl" ${cgHasArea(n) ? '' : 'disabled'}>Highlight area</button><button class="btn mini ${cgS.chan === 'matte' ? 'on' : ''}" data-a="matte" ${cgHasArea(n) ? '' : 'disabled'}>Show matte</button></div>
+      <div class="mut">Highlight shows the selected area in colour and dims the rest. Then grade it with <b>Primaries</b> or <b>Curves</b> — only this node's changes stay inside the area. Tip: use one node per area (e.g. 02 sky, 03 face).</div>
+    </section></div>`;
+  host.querySelectorAll('#cgShapes button').forEach(b => b.onclick = () => { cgS.shape = b.dataset.k; cgS.pick = false; cgRenderTools(); cgRenderView(); });
+  const act = {
+    rmwin: () => { cgBegin(); delete n.win; cgPush(); cgRenderAll(); },
+    rmq: () => { cgBegin(); delete n.qual; cgPush(); cgRenderAll(); },
+    rmd: () => { cgBegin(); delete n.depth; cgPush(); cgRenderAll(); },
+    dgrad: () => { cgS.shape = cgS.shape === 'depth' ? 'circle' : 'depth'; cgS.pick = false; cgRenderTools(); cgRenderView(); },
+    dhaze: () => { cgBegin(); n.depth = { start: 0.35, end: 0.75, inv: false, ...(n.depth || {}), on: true, src: 'haze' }; cgPush(); cgRenderAll(); },
+    don: el => { cgBegin(); n.depth.on = el.checked; cgPush(); cgRenderAll(); },
+    dinv: el => { cgBegin(); n.depth.inv = el.checked; cgPush(); cgRenderAll(); },
+    matte: () => { cgSetChan(cgS.chan === 'matte' ? 'rgb' : 'matte'); },
+    pick: () => { cgS.pick = !cgS.pick; cgRenderTools(); cgRenderView(); },
+    hl: () => { cgS.showMask = !cgS.showMask; cgRenderTools(); cgRenderView(); },
+    inv: el => { cgBegin(); n.win.inv = el.checked; cgPush(); cgRenderAll(); },
+    qon: el => { cgBegin(); n.qual.on = el.checked; cgPush(); cgRenderAll(); },
+    qinv: el => { cgBegin(); n.qual.inv = el.checked; cgPush(); cgRenderAll(); },
+  };
+  host.querySelectorAll('[data-a]').forEach(el => { if (el.type === 'checkbox') el.onchange = () => act[el.dataset.a](el); else el.onclick = () => act[el.dataset.a](el); });
+  host.querySelectorAll('.cg-sl').forEach(lab => {
+    const [r, num] = lab.querySelectorAll('input'), [o, k] = r.dataset.set.split('.');
+    const put = (v, live) => { n[o][k] = Math.min(+r.max, Math.max(+r.min, +v || 0)); r.value = n[o][k]; num.value = (+n[o][k]).toFixed(2); cgChanged(); if (!live) cgPush(); };
+    r.addEventListener('pointerdown', cgBegin);
+    r.oninput = () => put(r.value, true); r.onchange = () => put(r.value);
+    num.onchange = () => { cgBegin(); put(num.value); };
+  });
+  $('#cgHint').textContent = 'Area: decide WHERE this node works. Draw a shape on the picture, or pick a colour, or both. Everything this node does stays inside the area.';
+}
+// ---- curve help: what each curve does, how to use it, and a small example shape ----
+const CG_CURVE_HELP = {
+  y: { ex: [[0, 0], [0.25, 0.17], [0.75, 0.83], [1, 1]], cap: 'S-curve = more contrast',
+    t: '<p><b>What it does.</b> Left→right is the brightness going in (shadows → highlights), bottom→top is the brightness coming out. <b>Y</b> changes brightness only; <b>R</b>, <b>G</b>, <b>B</b> change one colour channel each — raise R in the shadows for red shadows, lower B in the highlights to warm them.</p><p><b>How to use it best.</b> A gentle S (shadows down, highlights up) adds contrast. Lift the bottom-left point for soft, "filmic" blacks; pull the top-right point down to tame harsh whites. Two or three points are usually enough — watch the Waveform so nothing clips.</p>' },
+  hh: { ex: [[0.17, 0.5], [0.33, 0.66], [0.5, 0.5], [0.83, 0.5]], cap: 'green turned toward yellow',
+    t: '<p><b>What it does.</b> Turns one colour into a neighbouring colour and leaves every other colour alone. Up / down shifts that hue one way or the other along the strip.</p><p><b>How to use it best.</b> Click a colour dot (it adds three points), then drag the middle one. Push blue-green foliage toward yellow-green, make a cyan sky bluer, or pull too-pink skin back toward orange. Small moves look natural; big moves look like an effect.</p>' },
+  hs: { ex: [[0, 0.28], [0.1, 0.5], [0.5, 0.5], [0.9, 0.5]], cap: 'a loud red calmed down',
+    t: '<p><b>What it does.</b> Changes the saturation of one colour only. Up = stronger, down = weaker; all the way down turns that colour grey.</p><p><b>How to use it best.</b> Calm a neon sign or a red shirt that steals attention, or make the sky or a product colour richer. For the "only one colour" look, put points on every other colour and pull them all down.</p>' },
+  hl: { ex: [[0.17, 0.5], [0.54, 0.5], [0.667, 0.3], [0.79, 0.5]], cap: 'blue sky darkened',
+    t: '<p><b>What it does.</b> Makes one colour brighter or darker without touching the others.</p><p><b>How to use it best.</b> Darken a blue sky for drama, brighten skin a touch, or darken grass so it doesn\'t compete with the subject. Keep it light — strong moves show edges and noise, especially on compressed pictures.</p>' },
+  ls: { ex: [[0, 0.22], [0.22, 0.5], [0.8, 0.5], [1, 0.3]], cap: 'clean shadows and highlights',
+    t: '<p><b>What it does.</b> Changes saturation by brightness: left = shadows, right = highlights.</p><p><b>How to use it best.</b> Pull the far left down so shadows don\'t carry muddy colour noise, and the far right down so bright highlights go clean white like real film. Raise the middle a little to give midtones more life.</p>' },
+  ss: { ex: [[0, 0.5], [0.3, 0.68], [0.7, 0.5], [1, 0.42]], cap: 'dull colours up, loud ones down',
+    t: '<p><b>What it does.</b> Changes saturation by how saturated a colour already is: left = dull colours, right = already-strong colours.</p><p><b>How to use it best.</b> Raise the left/middle to wake up dull colours without pushing strong ones over the edge, and pull the right side down to tame colours that are too loud. Think of it as a smarter saturation slider.</p>' },
+};
+function cgCurveHelpHTML(kind) {
+  const H = CG_CURVE_HELP[kind] || CG_CURVE_HELP.y, K = CG_CURVES[kind], name = ['y', 'r', 'g', 'b'].includes(kind) ? 'Custom curves' : K.name;
+  const L = cgCurveLUT(H.ex, ['y', 'r', 'g', 'b'].includes(kind) ? 'y' : kind, 60);
+  const pts = Array.from(L, (y, i) => `${(i / 59 * 146 + 2).toFixed(1)},${((1 - y) * 66 + 2).toFixed(1)}`).join(' ');
+  const bg = K.xAxis === 'hue' ? `<defs><linearGradient id="cgHelpG">${[0, 1, 2, 3, 4, 5, 6].map(i => `<stop offset="${i / 6}" stop-color="${cgHueCss(i / 6 % 1)}"/>`).join('')}</linearGradient></defs><rect width="150" height="70" fill="url(#cgHelpG)" opacity=".35"/>`
+    : K.xAxis === 'lum' ? '<defs><linearGradient id="cgHelpG"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient></defs><rect width="150" height="70" fill="url(#cgHelpG)" opacity=".3"/>'
+    : K.xAxis === 'sat' ? '<defs><linearGradient id="cgHelpG"><stop offset="0" stop-color="#777"/><stop offset="1" stop-color="#e0457b"/></linearGradient></defs><rect width="150" height="70" fill="url(#cgHelpG)" opacity=".35"/>' : '';
+  const base = K.neutral == null ? '<line x1="2" y1="68" x2="148" y2="2" stroke="rgba(255,255,255,.25)" stroke-dasharray="3 3"/>' : '<line x1="0" y1="35" x2="150" y2="35" stroke="rgba(255,255,255,.3)"/>';
+  return `<details class="cg-help"${cgS.helpOpen ? ' open' : ''}><summary>What does ${name} do — and how to use it?</summary><div class="cg-help-b">
+    <figure><svg viewBox="0 0 150 70" style="background:#121316">${bg}${base}<polyline points="${pts}" fill="none" stroke="#fff" stroke-width="1.8"/></svg>Example: ${H.cap}</figure><div>${H.t}</div></div></details>`;
 }
 // what colour a hue-curve x position stands for (same maths as the grade, so the strip matches)
 function cgHueCss(x) {
@@ -9673,11 +10024,15 @@ const CG_LEARN = `<div class="cg-learn">
   <section><b>3 · Saturation</b><p>Raise <i>Saturation</i> carefully. <i>Sat vs Sat</i> boosts dull colours without pushing strong ones; <i>Lum vs Sat</i> keeps shadows clean.</p></section>
   <section><b>4 · Fix single colours</b><p>Secondary curves change one colour only. <i>Hue vs Hue</i> turns greens toward yellow, for example; <i>Hue vs Sat</i> calms a loud red; <i>Hue vs Lum</i> darkens a blue sky.</p></section>
   <section><b>5 · The look</b><p>Add a new node and push a style: teal shadows (<i>Lift</i> toward blue-green) with warm highlights (<i>Gain</i> toward orange) is the classic film look. Keep skin on the vectorscope's skin line.</p></section>
+  <section><b>Areas</b><p>Open the <i>Area</i> tab to make a node work on only part of the picture: draw a <i>Circle</i>, <i>Rectangle</i> or <i>Freehand</i> shape on the picture, or <i>Pick colour</i> to select by colour (skin, sky). Use <i>Highlight</i> to see the selection, then grade it.</p></section>
   <section><b>Why nodes?</b><p>Each node is one step. Turn a node off to see what it does, rename it (double-click), and keep corrections (balance) separate from the creative look so each stays easy to change.</p></section>
-  <section><b>Keys</b><p><kbd>Alt S</kbd> new node · <kbd>⌘D</kbd> node on/off · <kbd>⌘Z</kbd> undo · <kbd>B</kbd> before/after · <kbd>Esc</kbd> back to Design</p></section>
+  <section><b>Keys</b><p><kbd>Alt S</kbd> new node · <kbd>⌘D</kbd> node on/off · <kbd>⌘Z</kbd> undo · <kbd>Shift D</kbd> before/after · <kbd>R</kbd> <kbd>G</kbd> <kbd>B</kbd> <kbd>A</kbd> <kbd>Y</kbd> view one channel (again = RGB) · <kbd>M</kbd> matte · <kbd>Z</kbd> depth · <kbd>Esc</kbd> back to Design</p></section>
 </div>`;
 $$('#cgTabs button').forEach(b => b.onclick = () => { cgS.tool = b.dataset.t; cgRenderTools(); });
 $$('#cgScopeTabs button').forEach(b => b.onclick = () => { cgS.scope = b.dataset.s; cgRenderTools(); cgRenderView(); });
+function cgSetChan(c) { cgS.chan = c; $$('#cgChan button').forEach(b => b.classList.toggle('on', b.dataset.c === c)); if (cgS.tool === 'area') cgRenderTools(); cgRenderView(); }
+$$('#cgChan button').forEach(b => b.onclick = () => cgSetChan(b.dataset.c === cgS.chan ? 'rgb' : b.dataset.c));
+$('#cgScopeHelp').addEventListener('toggle', () => cgRenderView());
 $('#cgBypass').onclick = () => { cgS.bypass = !cgS.bypass; cgRenderTools(); cgRenderView(); };
 $('#cgSplit').onclick = () => { cgS.split = !cgS.split; cgRenderTools(); cgRenderView(); };
 $('#cgResetAll').onclick = () => { cgBegin(); cgS.eff.nodes = [cgDefaultNode()]; cgS.eff.nodes[0].x = 30; cgS.eff.nodes[0].y = 60; cgS.sel = 0; cgPush(); cgRenderAll(); };
@@ -9695,7 +10050,8 @@ window.addEventListener('keydown', e => {
   else if (mod && k === 'y') { e.preventDefault(); cgUndo(true); }
   else if (mod && k === 'd') { e.preventDefault(); cgToggleNode(); }
   else if (e.altKey && k === 's' || e.code === 'KeyS' && e.altKey) { e.preventDefault(); cgAddNode(); }
-  else if (k === 'b' && !mod) { cgS.bypass = !cgS.bypass; cgRenderTools(); cgRenderView(); }
+  else if (k === 'd' && e.shiftKey && !mod) { cgS.bypass = !cgS.bypass; cgRenderTools(); cgRenderView(); }
+  else if (!mod && !e.altKey && !e.shiftKey && { r: 'r', g: 'g', b: 'b', a: 'a', y: 'y', m: 'matte', z: 'depth' }[k]) { const c = { r: 'r', g: 'g', b: 'b', a: 'a', y: 'y', m: 'matte', z: 'depth' }[k]; cgSetChan(cgS.chan === c ? 'rgb' : c); }
   else if (e.key === 'Escape') { e.preventDefault(); closeColorPage(); }
   else if ((e.key === 'Delete' || e.key === 'Backspace') && !t.closest('input')) { e.preventDefault(); cgDeleteNode(); }
 }, true);
