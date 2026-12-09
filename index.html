@@ -1543,7 +1543,7 @@ function undo() {
     return;
   }
   if (pen.path) finishPen();
-  if (hIndex > 0) { hIndex--; restore(history[hIndex]); }
+  if (hIndex > 0) { hIndex--; restoreKeepSel(history[hIndex]); }
 }
 function redoPen() {
   const r = pen.redo.pop(); if (!r) return false;
@@ -1553,7 +1553,20 @@ function redoPen() {
 function redo() {
   if (builder.active) { builderRedo(); return; }
   if (pen.path && !drag) { redoPen(); return; }
-  if (hIndex < history.length - 1) { hIndex++; restore(history[hIndex]); } }
+  if (hIndex < history.length - 1) { hIndex++; restoreKeepSel(history[hIndex]); } }
+// Undo/redo keep what you had selected (matched by position and name), so the panel you were
+// working in — effects, appearance — stays open and you step back one change at a time.
+function restoreKeepSel(json) {
+  const paths = selection.map(it => { const p = []; for (let x = it; x && x !== artLayer; x = x.parent) p.unshift(x.index); return [p, it.name, it.className]; });
+  restore(json);
+  const back = [];
+  for (const [p, name, cls] of paths) {
+    let x = artLayer;
+    for (const i of p) { x = x && x.children ? x.children[i] : null; }
+    if (x && x !== artLayer && !isLayer(x) && x.name === name && x.className === cls && !back.includes(x)) back.push(x);
+  }
+  if (back.length) { selection = back; refresh(); }
+}
 
 // ---------- Coordinates / view ----------
 function toProject(e, raw) {
@@ -4867,8 +4880,11 @@ stage.addEventListener('drop', e => {
 
 // ---------- Keyboard ----------
 window.addEventListener('keydown', e => {
-  if (e.target.closest && e.target.closest('input, textarea, select')) return;
   const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
+  // sliders, tick boxes, colour wells and menus have nothing of their own to undo: let ⌘Z / ⌘Y reach the drawing
+  const fld = e.target.closest && e.target.closest('input, textarea, select');
+  if (fld && mod && (k === 'z' || k === 'y') && (fld.tagName === 'SELECT' || /^(range|checkbox|radio|color|button)$/.test(fld.type))) { fld.blur(); }
+  else if (fld) return;
   if (GRID.drawOn && e.key === 'Escape' && !pen.path && !drag) { e.preventDefault(); setGuideMode(false); return; }
   if (GRID.drawOn && (e.metaKey || e.ctrlKey) && /^[gv]$/i.test(e.key)) { e.preventDefault(); return; }   // no grouping / pasting guides
   if (!$('#expWin').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeExport(); } return; }
