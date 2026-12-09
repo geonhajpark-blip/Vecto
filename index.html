@@ -398,24 +398,24 @@
   #imgSec input[type=color]{flex:none}
   /* compact panel */
   #panel{scrollbar-width:thin}
-  #panel section{padding:12px 12px 13px}
-  #panel h3{margin:0 0 6px;cursor:pointer}
-  #panel section.folded > :not(h3){display:none!important}
-  #panel section.folded h3{margin:0}
-  #panel h3 small{margin-left:auto;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
-  #panel .row{gap:5px;margin-bottom:5px}
-  #panel .row label.lbl{width:44px;flex:none;font-size:11.5px}
-  #panel input[type=number],#panel input[type=text],#panel select{height:24px;padding:0 5px}
-  #panel input[type=color]{width:26px;height:24px;flex:none}
-  #panel .field{height:24px;padding-left:5px}
-  #panel .field input{height:22px}
-  #panel .grid2{gap:5px}
-  #panel .val{width:32px;font-size:11.5px}
+  :is(#panel,#appFloat) section{padding:12px 12px 13px}
+  :is(#panel,#appFloat) h3{margin:0 0 6px;cursor:pointer}
+  :is(#panel,#appFloat) section.folded > :not(h3){display:none!important}
+  :is(#panel,#appFloat) section.folded h3{margin:0}
+  :is(#panel,#appFloat) h3 small{margin-left:auto;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+  :is(#panel,#appFloat) .row{gap:5px;margin-bottom:5px}
+  :is(#panel,#appFloat) .row label.lbl{width:44px;flex:none;font-size:11.5px}
+  :is(#panel,#appFloat) input[type=number],:is(#panel,#appFloat) input[type=text],:is(#panel,#appFloat) select{height:24px;padding:0 5px}
+  :is(#panel,#appFloat) input[type=color]{width:26px;height:24px;flex:none}
+  :is(#panel,#appFloat) .field{height:24px;padding-left:5px}
+  :is(#panel,#appFloat) .field input{height:22px}
+  :is(#panel,#appFloat) .grid2{gap:5px}
+  :is(#panel,#appFloat) .val{width:32px;font-size:11.5px}
   .none-tg{display:grid;place-items:center;width:24px;height:24px;border:1px solid var(--line);border-radius:5px;background:var(--panel2);cursor:pointer;color:var(--muted);flex:none;position:relative}
   .none-tg input{position:absolute;opacity:0;pointer-events:none}
   .none-tg:has(input:checked){background:var(--danger);border-color:var(--danger);color:#fff}
-  #panel .swatches{gap:3px;margin-top:2px;display:grid;grid-template-columns:repeat(auto-fill,minmax(11px,1fr))}
-  #panel .swatches button{width:100%;height:auto;aspect-ratio:1;border-radius:3px}
+  :is(#panel,#appFloat) .swatches{gap:3px;margin-top:2px;display:grid;grid-template-columns:repeat(auto-fill,minmax(11px,1fr))}
+  :is(#panel,#appFloat) .swatches button{width:100%;height:auto;aspect-ratio:1;border-radius:3px}
   .field.w{flex:0 0 64px}
   .icon-grid{display:grid;gap:3px;margin-bottom:3px}
   .icon-grid:last-child{margin-bottom:0}
@@ -490,10 +490,10 @@
   #fileMenu button svg{width:15px;height:15px;color:var(--muted)}
   #fileMenu button kbd{margin-left:auto}
   #fileMenu hr{border:0;border-top:1px solid var(--line);margin:3px 2px;width:auto}
-  #panel #imgSec .row label.chk{font-size:11.5px}
+  :is(#panel,#appFloat) #imgSec .row label.chk{font-size:11.5px}
   .fx-expand{margin:6px 0 0!important}
   .fx-expand .btn.mini{flex:1;justify-content:center;padding:0 4px}
-  #panel .fx-expand .lbl{color:var(--muted);font-size:11.5px;width:40px}
+  :is(#panel,#appFloat) .fx-expand .lbl{color:var(--muted);font-size:11.5px;width:40px}
   #objPanel{position:relative;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
   #objHead{display:flex;align-items:center;gap:4px;padding:8px 6px 7px 10px;border-bottom:1px solid var(--line);font-weight:600;min-height:38px}
   #objHead .ldot{width:9px;height:9px;border-radius:50%;background:var(--lc);flex:none;margin-right:3px}
@@ -545,7 +545,7 @@
   #guideBanner{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:10px;
     white-space:nowrap;background:#0b2733;border:1px solid #00b3ff;color:#bfeeff;border-radius:8px;padding:5px 6px 5px 12px;font-size:12px;box-shadow:0 8px 22px rgba(0,0,0,.4)}
   #guideBanner[hidden]{display:none}
-  #app.guide-mode #panel section:not(#xfSec),#app.guide-mode #objPanel,#app.guide-mode #lyrBar{opacity:.35;pointer-events:none}
+  #app.guide-mode :is(#panel,#appFloat) section:not(#xfSec),#app.guide-mode #objPanel,#app.guide-mode #lyrBar{opacity:.35;pointer-events:none}
   #app.guide-mode #bCanvas,#app.guide-mode #bFile,#app.guide-mode #bSwap,#app.guide-mode #tools .tool[data-tool]:not([data-tool=select]):not([data-tool=pen]):not([data-tool=line]):not([data-tool=rect]):not([data-tool=ellipse]):not([data-tool=polygon]):not([data-tool=star]):not([data-tool=hand]){opacity:.3;pointer-events:none}
   .grad-bar{position:relative;height:16px;margin:4px 6px 14px;border-radius:4px;border:1px solid var(--line);cursor:copy;
     background:repeating-conic-gradient(#8884 0 25%,transparent 0 50%) 0 0/8px 8px}
@@ -642,6 +642,15 @@
   .n3hb{background:none;border:0;color:var(--muted);height:24px;min-width:24px;border-radius:5px;display:grid;place-items:center;cursor:pointer;padding:0 5px;font:inherit;flex:none}
   .n3hb:hover:not(:disabled){background:var(--panel3);color:var(--text)}
   .n3hb svg{width:14px;height:14px}
+  /* floating Appearance widget */
+  #appFloat{position:absolute;top:58px;left:12px;z-index:7;width:252px;max-height:calc(100% - 140px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 34px rgba(0,0,0,.35);scrollbar-width:thin}
+  #appFloat[hidden],#appFloat:has(> section[hidden]){display:none}
+  #appFloat > section{border:0;padding:10px 12px 10px}
+  #appFloat > section > h3{cursor:grab}
+  #appFloat.drag > section > h3{cursor:grabbing}
+  #appFloat.drag{box-shadow:0 18px 44px rgba(0,0,0,.45)}
+  #appPop{width:20px;height:18px;margin:-2px -4px -2px 6px}
+  :root[data-theme=light] #appFloat{box-shadow:0 10px 30px rgba(20,24,40,.16)}
 </style>
 </head>
 <body>
@@ -684,6 +693,7 @@
   <main id="stage">
     <div id="guideBanner" hidden><span>Guide mode</span><button class="btn mini primary" id="guideDone">Done (Esc)</button></div>
     <canvas id="canvas"></canvas>
+    <div id="appFloat" hidden></div>
     <div id="zoomPill">
     <button class="zp-b" id="bZoomOut" title="Zoom out (⌘−)">−</button>
     <span id="zoomLabel">100%</span>
@@ -775,7 +785,7 @@
     </section>
     <div id="panelHint">Select something to see more options here</div>
     <section id="appSec">
-      <h3>Appearance <small id="selInfo"></small></h3>
+      <h3>Appearance <small id="selInfo"></small><button class="lp-ic" id="appPop" title="Float as a widget on the canvas / dock back in the side bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-8 8M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg></button></h3>
       <div class="row"><label class="lbl">Fill</label><input type="color" id="fillColor"><input type="text" class="hex" id="fillHex" maxlength="7"><button class="none-tg" id="gradToggle" title="Gradient fill (click again for a flat colour)"><svg viewBox="0 0 24 24" width="14" height="14"><defs><linearGradient id="gIcG" x1="0" x2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".1"/><stop offset="1" stop-color="currentColor"/></linearGradient></defs><rect x="3" y="5" width="18" height="14" rx="3" fill="url(#gIcG)" stroke="currentColor" stroke-width="1.4"/></svg></button><label class="none-tg" title="No fill"><input type="checkbox" id="fillNone">∅</label></div>
       <div class="row" id="gradKindRow" hidden><label class="lbl">Type</label><div class="seg sm" id="gradKind" style="margin:0;flex:1"><button data-k="solid" title="One flat color">Solid</button><button data-k="linear" title="Linear gradient">Linear</button><button data-k="radial" title="Radial gradient">Radial</button></div></div>
       <div id="gradEd" hidden>
@@ -7692,7 +7702,7 @@ document.addEventListener('pointerdown', e => {
 }, true);
 // buttons and swatches keep the editor's highlight: don't let them take focus
 document.addEventListener('mousedown', e => {
-  if (textEdit && e.target.closest('#panel button, #fontPop, .fs-widget')) e.preventDefault();
+  if (textEdit && e.target.closest('#panel button, #appFloat button, #fontPop, .fs-widget')) e.preventDefault();
 }, true);
 $('#txtSize').onchange = e => applyTextStyle({ size: Math.max(1, +e.target.value || 12) });
 $('#txtBold').onclick = () => applyTextStyle({ bold: !currentTextStyle().bold });
@@ -8584,6 +8594,44 @@ $('#objList').addEventListener('dblclick', e => {
   const nm = row.querySelector('.lname');
   if (nm && !nm.querySelector('input')) { e.stopPropagation(); inlineRename(nm, row._item); }
 });
+// ---- Appearance as a floating widget ----
+(() => {
+  const sec = $('#appSec'), fl = $('#appFloat'), home = sec.nextElementSibling, stage = $('#stage');
+  const KEY = 'vectra-appfloat';
+  let st = { on: true, x: 12, y: 58 };
+  try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+  const clamp = () => {
+    const W = stage.clientWidth, H = stage.clientHeight;
+    st.x = Math.max(4, Math.min(W - fl.offsetWidth - 4, st.x)); st.y = Math.max(4, Math.min(H - 60, st.y));
+    fl.style.left = st.x + 'px'; fl.style.top = st.y + 'px';
+  };
+  function apply() {
+    if (st.on) { fl.appendChild(sec); fl.hidden = false; requestAnimationFrame(clamp); }
+    else { home.parentNode.insertBefore(sec, home); fl.hidden = true; }
+    $('#appPop').title = st.on ? 'Dock back in the side bar' : 'Float as a widget on the canvas';
+    $('#appPop').style.transform = st.on ? 'rotate(180deg)' : '';
+  }
+  $('#appPop').onclick = e => { e.stopPropagation(); st.on = !st.on; save(); apply(); };
+  // drag by the title; a plain click still folds it
+  const h3 = sec.querySelector('h3');
+  h3.addEventListener('pointerdown', e => {
+    if (!st.on || e.button || e.target.closest('button')) return;
+    const x0 = e.clientX, y0 = e.clientY, sx = st.x, sy = st.y; let moved = false;
+    const mv = ev => {
+      if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return;
+      if (!moved) { moved = true; fl.classList.add('drag'); }
+      st.x = sx + ev.clientX - x0; st.y = sy + ev.clientY - y0; clamp();
+    };
+    const up = () => {
+      removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+      if (moved) { fl.classList.remove('drag'); save(); h3.addEventListener('click', ev => ev.stopImmediatePropagation(), { capture: true, once: true }); }
+    };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  });
+  new ResizeObserver(() => { if (st.on) clamp(); }).observe(stage);
+  apply();
+})();
 // ---- resizable side bars and layer list ----
 (() => {
   const app = $('#app'), lyr = $('#lyrSec');
