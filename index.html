@@ -746,12 +746,78 @@
   #gridMore[open] summary::before{content:'▾ '}
   #gridMore[open]{display:flex;flex-direction:column;gap:7px}
   #gridMore #gridDrawOn{justify-content:center;align-self:stretch;width:100%}
+  /* ---------- page tabs + Color page ---------- */
+  #pageTabs{display:flex;border:1px solid var(--line);margin-right:10px}
+  #pageTabs button{background:none;border:0;color:var(--muted);font:inherit;padding:0 12px;height:26px;cursor:pointer}
+  #pageTabs button.on{background:var(--acc);color:#fff}
+  #pageTabs button:not(.on):hover{color:var(--text);background:var(--ctl)}
+  #colorPage{position:fixed;inset:0;z-index:150;background:var(--bg);display:grid;grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:46px minmax(0,1fr) 330px}
+  #colorPage[hidden]{display:none}
+  #colorPage .cg-top{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+  #colorPage .cg-title{font-size:14px;font-weight:900;margin-left:6px}
+  #colorPage .cg-target{color:var(--muted)}
+  #colorPage .spacer{flex:1}
+  #colorPage .btn.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  .cg-viewer{display:grid;place-items:center;min-height:0;overflow:hidden;background:#0d0e10 repeating-conic-gradient(#16171a 0 25%,#0d0e10 0 50%) 0 0/20px 20px}
+  .cg-viewer canvas{display:block;box-shadow:0 6px 30px rgba(0,0,0,.5)}
+  .cg-nodes,.cg-scopes{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  .cg-tools{background:var(--panel);border-top:1px solid var(--line);display:flex;flex-direction:column;min-height:0;min-width:0}
+  .cg-scopes{border-top:1px solid var(--line)}
+  .cg-bar{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line)}
+  .cg-bar .seg{flex:0 0 auto}
+  .cg-bar .seg button{padding:0 10px}
+  #cgGraph{flex:1;min-height:0;width:100%;background:#15161a}
+  .cg-node rect{fill:#2b2e35;stroke:#4a4e58;stroke-width:1.2}
+  .cg-node.sel rect{stroke:var(--acc);stroke-width:2.4}
+  .cg-node.off{opacity:.45}
+  .cg-node{cursor:grab}
+  .cg-node text{fill:#e8eaee;font-size:11px;pointer-events:none;user-select:none}
+  .cg-node .cg-id{font-weight:900;font-size:12px}
+  .cg-node .cg-lbl{fill:#b9bdc7;font-size:10.5px}
+  .cg-node .cg-sub{fill:#ff9a6a;font-size:10px}
+  .cg-port{fill:#8a91a0;font-size:9px}
+  .cg-note,.cg-hint{color:var(--muted);font-size:11px;padding:6px 10px;line-height:1.35}
+  .cg-hint{border-top:1px solid var(--line);min-height:30px}
+  .cg-nodename{margin-left:auto;color:var(--muted);font-size:12px}
+  #cgTool{flex:1;min-height:0;overflow:auto;padding:10px 12px}
+  .cg-wheels{display:flex;gap:18px;flex-wrap:wrap}
+  .cg-wheel{width:130px;display:flex;flex-direction:column;align-items:center;gap:4px}
+  .cg-wheel .cg-wh{display:flex;align-items:center;justify-content:space-between;width:100%;font-weight:900}
+  .cg-wheel .cg-rs{width:20px;height:20px;font-size:13px}
+  .cg-wheel canvas{width:120px;height:120px;cursor:crosshair;touch-action:none}
+  .cg-wheel input[type=range]{width:120px}
+  .cg-nums{display:flex;gap:6px;font-size:10.5px;font-variant-numeric:tabular-nums}
+  .cg-prim{display:flex;gap:22px;align-items:flex-start;flex-wrap:wrap}
+  .cg-sliders{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;flex:1 1 260px;max-width:420px;padding-top:22px}
+  .cg-sl{display:grid;grid-template-columns:70px 1fr 62px;align-items:center;gap:6px;font-size:12px}
+  .cg-sl input[type=range]{width:100%;min-width:0}
+  .cg-sl input[type=number]{width:62px;height:22px;padding:0 4px}
+  .cg-curves{display:flex;gap:12px;height:100%;min-height:200px}
+  .cg-cmodes{display:flex;flex-direction:column;gap:4px;flex:0 0 112px}
+  .cg-cmodes button{background:var(--ctl);border:1px solid var(--line);color:var(--muted);font:inherit;font-size:12px;height:26px;text-align:left;padding:0 8px;cursor:pointer}
+  .cg-cmodes button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  .cg-cmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+  .cg-cbar{display:flex;align-items:center;gap:5px}
+  .cg-ch{width:30px;height:22px;border:1px solid var(--line);background:var(--ctl);color:var(--text);font:inherit;font-weight:900;cursor:pointer}
+  .cg-ch.on.ch-y{background:#e6e6e6;color:#111}.cg-ch.on.ch-r{background:#e04848;color:#fff}.cg-ch.on.ch-g{background:#2fa84a;color:#fff}.cg-ch.on.ch-b{background:#3d6fe0;color:#fff}
+  .cg-dot{width:18px;height:18px;border:1px solid rgba(255,255,255,.4);cursor:pointer;padding:0}
+  .cg-cbar .mut{color:var(--muted);font-size:11.5px;margin-right:2px}
+  #cgCurve{flex:1;width:100%;min-height:150px;cursor:crosshair;touch-action:none}
+  .cg-scopebox{flex:1;min-height:0;display:grid;place-items:center;padding:8px}
+  .cg-learn{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 16px;font-size:12px;line-height:1.45}
+  .cg-learn b{display:block;margin-bottom:2px}
+  .cg-learn p{margin:0;color:var(--muted)}
+  .cg-learn i{color:var(--text);font-style:normal;font-weight:700}
+  .cg-learn kbd{border:1px solid var(--line);padding:0 4px;font-size:11px}
+  #cgRename{position:fixed;z-index:160;height:24px;padding:0 6px}
+  #cgRename[hidden]{display:none}
 </style>
 </head>
 <body>
 <div id="app">
   <header>
     <div class="brand"><div class="logo"><svg class="mark" viewBox="145 11 480 575" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M340.96041,37.80716c0,7.57856 8.7358,18.9091 5.01294,30.07772c-6.44906,19.34725 1.63667,45.21963 -5.01294,65.1684c-0.74729,2.24187 -5.01294,2.64983 -5.01294,5.01297c0,3.47327 10.02587,11.5656 10.02587,15.03887c0,5.70511 -10.02587,-0.69217 -10.02587,5.01294c0,2.36314 5.01294,2.64983 5.01294,5.01297c0,2.36314 -4.26565,2.7711 -5.01294,5.01297c-2.4176,7.25282 3.37439,5.11016 5.01294,10.02591c2.86181,8.58541 -3.3204,19.98713 -5.01294,25.06478c-2.6775,8.03243 5.01294,10.34404 5.01294,15.03884c0,6.50946 -5.01294,23.91229 -5.01294,35.09065c0,3.83665 2.35053,15.92636 -2.50652,17.54539c-11.52668,3.84225 -3.67541,-10.02594 -10.02587,-10.02594c-2.36314,0 -2.64983,5.01294 -5.01297,5.01294c-8.03542,0 -17.1356,-22.42165 -25.06478,-25.06472c-28.64404,-9.54801 -49.68242,-39.95462 -80.20728,-50.12956c-4.40858,-1.46955 -1.48747,-4.46238 -2.50648,-7.51945c-1.13991,-3.41973 -14.34925,-6.45406 -17.54533,-7.51942c-5.63587,-1.87861 0.6229,-8.14729 -5.01297,-10.02591c-14.75866,-4.91955 -22.31864,-3.22541 -27.57123,12.53239c-1.87861,5.63587 -8.14726,-0.62293 -10.02587,5.01294c-5.94036,17.82108 17.13526,16.31515 20.05178,25.06478c5.79076,17.37227 51.73695,52.3363 67.67489,57.64895c9.02331,3.00774 -9.02331,7.0182 0,10.02594c13.44629,4.48213 22.55613,7.51301 27.57123,22.5583c1.83742,5.5123 30.07775,14.83107 30.07775,25.06478c0,3.91878 -6.54059,2.18021 -7.51942,2.50648c-12.76613,4.25537 -26.89912,5.6244 -40.10365,10.02591c-5.24366,1.74788 -9.79518,8.27803 -15.03884,10.02591c-6.01557,2.00517 -14.03627,-2.00517 -20.05184,0c-3.94431,1.31476 -11.2282,10.02587 -15.03887,10.02587c-5.01294,0 -11.49417,-3.54468 -15.03884,0c-4.16532,4.16532 -16.29493,3.76839 -17.54533,7.51948c-3.9089,11.72674 1.84239,25.57911 5.01294,35.09069c5.33789,16.01368 20.25068,-0.06634 27.57123,-2.50652c7.89965,-2.63323 4.91556,5.01297 10.02594,5.01297c5.79211,0 19.06657,-8.02652 25.06478,-10.02591c7.89965,-2.63323 4.91553,5.01294 10.02591,5.01294c5.79211,0 19.06657,-8.02649 25.06478,-10.02587c4.30023,-1.43339 42.61011,-1.02464 42.61011,2.50645c0,3.17976 -8.98246,6.89561 -10.02591,10.02594c-1.50392,4.51165 1.50392,10.52719 0,15.03884c-1.87861,5.63587 -8.14732,-0.62293 -10.02594,5.01294c-1.50392,4.51165 1.50392,10.52722 0,15.03887c-1.74788,5.24366 -8.27803,9.79518 -10.02591,15.03884c-2.63323,7.89965 5.01297,4.91556 5.01297,10.02594c0,6.95704 -13.71069,6.04132 -15.03887,10.02591c-1.50392,4.51165 1.50392,10.52719 0,15.03884c-5.12091,15.36273 -13.92616,31.75252 -20.05181,50.12956c-2.69221,8.07667 -15.03887,16.0178 -15.03887,25.06478c0,13.95462 14.21565,9.75151 22.5583,12.53239c5.63587,1.87861 -0.6229,8.14729 5.01297,10.02591c4.01502,1.33834 17.54533,-1.13409 17.54533,-7.51942c0,-2.36314 -5.01294,-2.64983 -5.01294,-5.01297c0,-0.59869 9.29843,-17.8694 10.02591,-20.05181c1.87861,-5.63587 8.14729,0.62293 10.02591,-5.01294c7.69522,-23.08568 22.31006,-41.8654 30.07772,-65.1684c3.55197,-10.65585 16.42941,-19.21054 20.05181,-30.07778c1.98294,-5.94885 13.59998,-37.59717 22.5583,-37.59717c3.08747,0 11.44581,24.31152 12.53239,27.5713c6.13291,18.39876 23.86368,31.48743 30.07772,50.12953c1.58224,4.74668 15.03887,10.22648 15.03887,15.03884c0,2.36314 -5.01294,2.64983 -5.01294,5.01297c0,2.55673 12.77339,22.55833 17.54533,22.55833c3.17976,0 6.89558,-8.98249 10.02591,-10.02594c7.29146,-2.43049 19.04028,-1.97819 22.55833,-12.53239c2.25976,-6.77924 -8.17411,-14.49634 -10.02594,-20.05181c-8.07696,-24.23084 -22.12637,-46.32734 -30.07772,-70.18137c-1.50392,-4.51165 1.50392,-10.52719 0,-15.03884c-0.48647,-1.45942 -16.17149,-22.55833 -7.51945,-22.55833c5.79211,0 19.06657,8.02655 25.06478,10.02594c10.98122,3.66042 24.68798,1.54536 35.09072,5.01294c1.58526,0.52842 3.42765,0.52842 5.01291,0c2.24187,-0.74729 2.64986,-5.01294 5.013,-5.01294c4.72515,0 15.12433,8.38342 20.05178,10.02591c19.82766,6.6092 45.95833,5.2935 60.1555,10.02587c5.55579,1.85195 42.61008,12.62669 42.61008,-2.50645c0,-2.36314 -5.01291,-2.6498 -5.01291,-5.01294c0,-5.96573 12.32735,-18.16034 10.02587,-25.06478c-0.89013,-2.67036 -25.31157,-12.53239 -27.57126,-12.53239c-2.36314,0 -2.6498,5.01294 -5.01294,5.01294c-12.84232,0 -32.65174,-15.89684 -45.11662,-20.05178c-6.01557,-2.00517 -14.03621,2.00517 -20.05178,0c-3.94431,-1.31476 -11.2282,-10.02594 -15.03887,-10.02594c-5.70511,0 0.69214,10.02594 -5.01297,10.02594c-5.16037,0 -0.07817,-8.381 -5.01294,-10.02594c-16.29848,-5.43282 -33.8162,-9.60106 -50.12956,-15.03884c-2.68803,-0.89601 -17.54533,2.68325 -17.54533,-2.50648c0,-7.79435 21.96136,-10.74156 25.06478,-20.05184c5.25259,-15.75774 26.09024,-21.07724 37.59717,-32.58417c3.04984,-3.04984 8.18185,-14.42421 10.02587,-15.03887c4.07662,-1.35887 26.50641,-14.35082 27.57123,-17.54536c1.18157,-3.54468 5.013,-6.28943 5.013,-10.02587c0,-2.2917 -24.911,-32.58423 -27.57126,-32.58423c-7.82712,0 -11.23213,18.78293 -15.03884,20.05184c-7.89965,2.63323 -4.91553,-5.01297 -10.02591,-5.01297c-3.54468,0 -14.76127,14.76127 -17.54536,17.54536c-8.90709,8.90709 -25.95045,18.67605 -37.59714,22.55826c-6.34027,2.11342 -13.62602,20.05184 -20.05184,20.05184c-2.36314,0 -2.6498,-5.013 -5.01294,-5.013c-5.70511,0 0.69211,10.02594 -5.013,10.02594c-4.58105,0 -2.50645,-19.50899 -2.50645,-22.55833c0,-8.44147 -5.01294,-19.74113 -5.01294,-25.06472c0,-2.36314 4.26565,-2.7711 5.01294,-5.01297c5.16449,-15.49347 -5.01294,-38.87256 -5.01294,-50.12956c0,-2.36314 5.01294,-2.6498 5.01294,-5.01294c0,-2.36314 -4.26565,-2.7711 -5.01294,-5.01297c-9.15263,-27.45791 3.93786,-63.38063 -5.013,-90.23318c-3.09339,-9.28013 7.45163,-12.73592 5.013,-20.05184c-1.27237,-3.81706 -5.42826,-36.90006 -7.51945,-37.59714c-7.84868,-2.61622 -7.19019,7.62919 -15.03887,5.01297c-5.46454,-1.82151 -27.57123,6.15854 -27.57123,17.54533zM546.49155,193.20874c1.01901,3.05707 -1.90213,6.04987 2.50645,7.51942c7.89965,2.63323 4.91556,-5.01294 10.02594,-5.01294c5.29824,0 1.44851,14.55605 15.03887,10.02591c23.58162,-7.86051 12.53239,-20.17881 12.53239,-32.5842c0,-3.76418 8.38751,-8.90103 -2.50652,-12.53239c-1.3174,-0.43915 -14.88223,-5.01294 -15.03887,-5.01294c-5.70511,0 0.69217,10.02591 -5.01294,10.02591c-5.70998,0 -24.81925,5.7495 -17.54533,27.57123zM554.01098,190.70229c3.55703,0 -13.21959,0 0,0z"/></svg></div>Vectra</div>
+    <div id="pageTabs" title="Design: draw and edit · Color: grade colours like in a film colour suite"><button data-pg="design" class="on">Design</button><button data-pg="color">Color</button></div>
     <button class="btn" id="bFile" title="File: open, place, export"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>File</button>
     <div class="sep"></div>
     <button class="btn icon" id="bUndo" title="Undo (⌘Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
@@ -1133,6 +1199,38 @@
   <div class="seg sm" id="cvOrient" style="margin:0"><button data-o="portrait" title="Taller than wide">Portrait</button><button data-o="landscape" title="Wider than tall">Landscape</button></div>
   <div class="gp-row"><span>Rotate page</span><button class="ib cv-rot" id="cvRotL" title="Rotate 90° left (with the artwork)">⟲ 90°</button><button class="ib cv-rot" id="cvRotR" title="Rotate 90° right (with the artwork)">⟳ 90°</button></div>
   <div class="gp-note" id="cvInfo"></div>
+</div>
+<div id="colorPage" hidden>
+  <header class="cg-top">
+    <button class="btn mini" id="cgDone" title="Back to Design (Esc)">← Design</button>
+    <b class="cg-title">Color</b><span class="cg-target" id="cgTarget"></span>
+    <span class="spacer"></span>
+    <button class="btn mini" id="cgBypass" title="Before / after: show the picture without the grade (B)">Before</button>
+    <button class="btn mini" id="cgSplit" title="Split screen: left half before, right half after">Split</button>
+    <button class="btn mini" id="cgResetAll" title="Start the grade over with one empty node">Reset grade</button>
+  </header>
+  <div class="cg-viewer"><canvas id="cgView"></canvas></div>
+  <div class="cg-nodes">
+    <div class="cg-bar"><b>Nodes</b><span class="spacer"></span>
+      <button class="btn mini" id="cgAddNode" title="Add a node after the selected one (Alt S)">+ Node</button>
+      <button class="btn mini" id="cgNodeOn" title="Turn the selected node off / on to compare (⌘D)">Turn off</button>
+      <button class="btn mini" id="cgNodeReset" title="Clear everything in the selected node">Reset</button>
+      <button class="btn mini" id="cgNodeDel" title="Delete the selected node">Delete</button></div>
+    <svg id="cgGraph"></svg>
+    <div class="cg-note">Click a node to edit it · drag to move · double-click to rename</div>
+  </div>
+  <div class="cg-tools">
+    <div class="cg-bar"><div class="seg sm" id="cgTabs"><button data-t="prim">Primaries</button><button data-t="curves">Curves</button><button data-t="learn">Learn</button></div>
+      <span class="cg-nodename" id="cgNodeName"></span></div>
+    <div id="cgTool"></div>
+    <div class="cg-hint" id="cgHint"></div>
+  </div>
+  <div class="cg-scopes">
+    <div class="cg-bar"><div class="seg sm" id="cgScopeTabs"><button data-s="wave">Waveform</button><button data-s="parade">Parade</button><button data-s="vector">Vector</button><button data-s="hist">Histogram</button></div></div>
+    <div class="cg-scopebox"><canvas id="cgScope"></canvas></div>
+    <div class="cg-hint" id="cgScopeInfo"></div>
+  </div>
+  <input id="cgRename" hidden maxlength="30">
 </div>
 <div id="toast"></div>
 
@@ -5844,6 +5942,14 @@ function effectCard(T, e) {
   head.onclick = () => { openEffect = open ? null : e.id; updateFxPanel(); };
   card.appendChild(head);
   if (!open) return card;
+  if (e.type === 'grade') {
+    const body = document.createElement('div'); body.className = 'fxc-b';
+    const n = (e.nodes || []).length;
+    body.innerHTML = `<div class="row"><span class="mut" style="flex:1">${n} node${n === 1 ? '' : 's'}</span><button class="btn mini primary">Open Color page</button></div>`;
+    body.querySelector('button').onclick = () => { if (!isLayer(T)) selection = [T]; openColorPage(); };
+    card.appendChild(body);
+    return card;
+  }
   const body = document.createElement('div');
   body.className = 'fxc-b';
   const set = (k, v, live) => setEffects(T, effectsOf(T).map(x => x.id === e.id ? { ...x, [k]: v } : x), live);
@@ -8964,6 +9070,636 @@ $('#fontFileIn').onchange = async e => {
   toast(n === 1 ? `Font added: ${files[0].name.replace(/\.[^.]+$/, '')} – it’s at the bottom of the font list` : `${n} fonts added to the font list`);
 };
 refKV('fonts').then(list => (list || []).forEach(x => addFontData(x.name, x.data, true).catch(() => {}))).catch(() => {});
+// ===================== Color page: node-based colour grading (Resolve-style) =====================
+// A grade is a normal effect ({ type: 'grade', nodes: [...] }) on an object or a layer, so it stays live and
+// editable. The Color page edits it full-screen with wheels, curves, a node graph and scopes.
+// Each node is turned into one 33³ 3D LUT (the whole node chain), which is then applied to every pixel.
+const CGR = {
+  N: 33,
+  cache: new Map(),
+  // wheel hue phases (degrees, counter-clockwise from 3 o'clock): red at 103°, like a vectorscope
+  PH: [103, 223, 343],
+};
+function cgDefaultNode(i) {
+  return {
+    id: newId(), label: '', on: true, x: 0, y: 0,
+    prim: { lift: { x: 0, y: 0, m: 0 }, gamma: { x: 0, y: 0, m: 0 }, gain: { x: 0, y: 0, m: 0 }, offset: { x: 0, y: 0, m: 0 },
+      contrast: 1, pivot: 0.435, sat: 1, hue: 0, temp: 0, tint: 0 },
+    curves: { y: [[0, 0], [1, 1]], r: [[0, 0], [1, 1]], g: [[0, 0], [1, 1]], b: [[0, 0], [1, 1]], hh: [], hs: [], hl: [], ls: [], ss: [] },
+  };
+}
+// curve kinds: custom (absolute output) or "vs" curves (0.5 = no change)
+const CG_CURVES = {
+  y: { name: 'Y', periodic: false, neutral: null }, r: { name: 'R', periodic: false, neutral: null },
+  g: { name: 'G', periodic: false, neutral: null }, b: { name: 'B', periodic: false, neutral: null },
+  hh: { name: 'Hue vs Hue', periodic: true, neutral: 0.5, xAxis: 'hue', yInfo: 'shifts the hue: up / down turns that colour toward its neighbours' },
+  hs: { name: 'Hue vs Sat', periodic: true, neutral: 0.5, xAxis: 'hue', yInfo: 'up = more saturated, down = less (all the way down = grey)' },
+  hl: { name: 'Hue vs Lum', periodic: true, neutral: 0.5, xAxis: 'hue', yInfo: 'up = brighter, down = darker, only for that colour' },
+  ls: { name: 'Lum vs Sat', periodic: false, neutral: 0.5, xAxis: 'lum', yInfo: 'saturation by brightness: e.g. pull down the far left to clean colour out of the shadows' },
+  ss: { name: 'Sat vs Sat', periodic: false, neutral: 0.5, xAxis: 'sat', yInfo: 'saturation by saturation: boost dull colours without pushing already-strong ones' },
+};
+// sample a curve into n values. Points [[x, y]] in 0..1. Hermite spline; custom curves are kept monotone-ish.
+function cgCurveLUT(pts, kind, n = 256) {
+  const K = CG_CURVES[kind], out = new Float32Array(n);
+  if (!pts || !pts.length) { out.fill(K.neutral == null ? 0 : K.neutral); if (K.neutral == null) for (let i = 0; i < n; i++) out[i] = i / (n - 1); return out; }
+  let P = pts.map(p => [p[0], p[1]]).sort((a, b) => a[0] - b[0]);
+  if (K.periodic) {
+    if (P.length === 1) { out.fill(P[0][1]); return out; }
+    P = [...P.slice(-2).map(p => [p[0] - 1, p[1]]), ...P, ...P.slice(0, 2).map(p => [p[0] + 1, p[1]])];
+  } else {
+    if (P[0][0] > 0) P.unshift([0, K.neutral == null ? P[0][1] : P[0][1]]);
+    if (P[P.length - 1][0] < 1) P.push([1, P[P.length - 1][1]]);
+  }
+  const m = P.length, tan = new Float64Array(m);
+  for (let i = 0; i < m; i++) {
+    const a = P[Math.max(0, i - 1)], b = P[Math.min(m - 1, i + 1)];
+    tan[i] = b[0] - a[0] > 1e-9 ? (b[1] - a[1]) / (b[0] - a[0]) : 0;
+  }
+  if (!K.periodic) for (let i = 0; i < m - 1; i++) {   // Fritsch–Carlson: no overshoot between points
+    const d = (P[i + 1][1] - P[i][1]) / Math.max(1e-9, P[i + 1][0] - P[i][0]);
+    if (Math.abs(d) < 1e-9) { tan[i] = tan[i + 1] = 0; continue; }
+    const a = tan[i] / d, b = tan[i + 1] / d, h = a * a + b * b;
+    if (h > 9) { const t = 3 / Math.sqrt(h); tan[i] = t * a * d; tan[i + 1] = t * b * d; }
+  }
+  let seg = 0;
+  for (let k = 0; k < n; k++) {
+    const x = k / (n - 1);
+    while (seg < m - 2 && x > P[seg + 1][0]) seg++;
+    const p0 = P[seg], p1 = P[seg + 1], h = Math.max(1e-9, p1[0] - p0[0]), t = Math.min(1, Math.max(0, (x - p0[0]) / h));
+    const t2 = t * t, t3 = t2 * t;
+    out[k] = (2 * t3 - 3 * t2 + 1) * p0[1] + (t3 - 2 * t2 + t) * h * tan[seg] + (-2 * t3 + 3 * t2) * p1[1] + (t3 - t2) * h * tan[seg + 1];
+  }
+  if (!K.periodic && K.neutral == null) for (let k = 0; k < n; k++) out[k] = Math.min(1, Math.max(0, out[k]));
+  else for (let k = 0; k < n; k++) out[k] = Math.min(1, Math.max(0, out[k]));
+  return out;
+}
+const cgLook = (L, v) => { const f = Math.min(1, Math.max(0, v)) * (L.length - 1), i = f | 0, t = f - i; return i >= L.length - 1 ? L[L.length - 1] : L[i] + (L[i + 1] - L[i]) * t; };
+// wheel puck -> per-channel push (zero average): cos of the angle to each channel's hue
+function cgWheelVec(w) {
+  const a = Math.atan2(w.y, w.x), r = Math.hypot(w.x, w.y);
+  return CGR.PH.map(ph => r * Math.cos(a - ph * Math.PI / 180));
+}
+const CG_HUE0 = 103 * Math.PI / 180;   // hue axis of the curves starts at red
+function cgNodeFn(nd) {
+  const P = nd.prim, lv = cgWheelVec(P.lift), gv = cgWheelVec(P.gamma), av = cgWheelVec(P.gain), ov = cgWheelVec(P.offset);
+  const L = [0, 1, 2].map(k => P.lift.m * 0.5 + lv[k] * 0.2), G = [0, 1, 2].map(k => 1 + P.gain.m + av[k] * 0.6);
+  const E = [0, 1, 2].map(k => Math.pow(2, -(P.gamma.m + gv[k] * 0.6) * 1.6)), O = [0, 1, 2].map(k => P.offset.m * 0.5 + ov[k] * 0.2);
+  const C = nd.curves, cy = cgCurveLUT(C.y, 'y'), cr = cgCurveLUT(C.r, 'r'), cgc = cgCurveLUT(C.g, 'g'), cb = cgCurveLUT(C.b, 'b');
+  const ident = l => l.every((v, i) => Math.abs(v - i / (l.length - 1)) < 1e-4);
+  const customOn = !(ident(cy) && ident(cr) && ident(cgc) && ident(cb));
+  const sec = ['hh', 'hs', 'hl', 'ls', 'ss'].some(k => C[k] && C[k].length);
+  const hh = cgCurveLUT(C.hh, 'hh', 360), hs = cgCurveLUT(C.hs, 'hs', 360), hl = cgCurveLUT(C.hl, 'hl', 360), ls = cgCurveLUT(C.ls, 'ls'), ss = cgCurveLUT(C.ss, 'ss');
+  const tr = 1 + P.temp * 0.25, tb = 1 - P.temp * 0.25, tg = 1 - P.tint * 0.2, hueRot = P.hue * Math.PI / 180;
+  const ch = [cr, cgc, cb];
+  return (rgb) => {
+    for (let k = 0; k < 3; k++) {
+      let v = rgb[k] * (G[k] - L[k]) + L[k];
+      v = v > 0 ? Math.pow(v, E[k]) : v;
+      v += O[k];
+      v = (v - P.pivot) * P.contrast + P.pivot;
+      rgb[k] = v;
+    }
+    rgb[0] *= tr; rgb[1] *= tg; rgb[2] *= tb;
+    if (customOn) for (let k = 0; k < 3; k++) rgb[k] = cgLook(ch[k], cgLook(cy, rgb[k]));
+    if (sec || P.sat !== 1 || P.hue) {
+      let Y = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+      const Cb = (rgb[2] - Y) / 1.8556, Cr = (rgb[0] - Y) / 1.5748;
+      let c = Math.hypot(Cb, Cr), a = Math.atan2(Cr, Cb);
+      if (sec && c > 1e-6) {
+        const hx = (((a - CG_HUE0) / (2 * Math.PI)) % 1 + 1) % 1, s = Math.min(1, c * 2.2);
+        a += (cgLook(hh, hx) - 0.5) * Math.PI * 2 * 0.5;
+        c *= cgLook(hs, hx) * 2 * cgLook(ls, Y) * 2 * cgLook(ss, s) * 2;
+        Y += (cgLook(hl, hx) - 0.5) * 0.6 * Math.min(1, s * 1.5);
+      } else if (sec) c *= cgLook(ls, Y) * 2;
+      c *= P.sat; a += hueRot;
+      const nb = c * Math.cos(a), nr = c * Math.sin(a);
+      rgb[0] = Y + 1.5748 * nr; rgb[2] = Y + 1.8556 * nb; rgb[1] = (Y - 0.2126 * rgb[0] - 0.0722 * rgb[2]) / 0.7152;
+    }
+    for (let k = 0; k < 3; k++) rgb[k] = Math.min(1, Math.max(0, rgb[k]));
+  };
+}
+function cgBuildLUT(nodes) {
+  const key = JSON.stringify(nodes.map(n => [n.on, n.prim, n.curves]));
+  let lut = CGR.cache.get(key);
+  if (lut) return lut;
+  const N = CGR.N, fns = nodes.filter(n => n.on !== false).map(cgNodeFn);
+  lut = new Float32Array(N * N * N * 3);
+  const rgb = [0, 0, 0];
+  for (let b = 0; b < N; b++) for (let g = 0; g < N; g++) for (let r = 0; r < N; r++) {
+    rgb[0] = r / (N - 1); rgb[1] = g / (N - 1); rgb[2] = b / (N - 1);
+    for (const f of fns) f(rgb);
+    const o = ((b * N + g) * N + r) * 3;
+    lut[o] = rgb[0]; lut[o + 1] = rgb[1]; lut[o + 2] = rgb[2];
+  }
+  if (CGR.cache.size > 12) CGR.cache.delete(CGR.cache.keys().next().value);
+  CGR.cache.set(key, lut);
+  return lut;
+}
+// trilinear lookup of every pixel through the LUT (alpha untouched)
+function cgApplyLUT(img, lut) {
+  const d = img.data, N = CGR.N, M = N - 1, s = M / 255, N2 = N * N;
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    const fr = d[i] * s, fg = d[i + 1] * s, fb = d[i + 2] * s;
+    const r0 = fr | 0, g0 = fg | 0, b0 = fb | 0, r1 = r0 < M ? r0 + 1 : r0, g1 = g0 < M ? g0 + 1 : g0, b1 = b0 < M ? b0 + 1 : b0;
+    const tr = fr - r0, tg = fg - g0, tb = fb - b0;
+    const i000 = (b0 * N2 + g0 * N + r0) * 3, i100 = (b0 * N2 + g0 * N + r1) * 3, i010 = (b0 * N2 + g1 * N + r0) * 3, i110 = (b0 * N2 + g1 * N + r1) * 3;
+    const i001 = (b1 * N2 + g0 * N + r0) * 3, i101 = (b1 * N2 + g0 * N + r1) * 3, i011 = (b1 * N2 + g1 * N + r0) * 3, i111 = (b1 * N2 + g1 * N + r1) * 3;
+    for (let k = 0; k < 3; k++) {
+      const c00 = lut[i000 + k] + (lut[i100 + k] - lut[i000 + k]) * tr, c10 = lut[i010 + k] + (lut[i110 + k] - lut[i010 + k]) * tr;
+      const c01 = lut[i001 + k] + (lut[i101 + k] - lut[i001 + k]) * tr, c11 = lut[i011 + k] + (lut[i111 + k] - lut[i011 + k]) * tr;
+      const c0 = c00 + (c10 - c00) * tg, c1 = c01 + (c11 - c01) * tg;
+      d[i + k] = (c0 + (c1 - c0) * tb) * 255 + 0.5;
+    }
+  }
+  return img;
+}
+const cgIsIdentity = nodes => !nodes.length || nodes.every(n => n.on === false || JSON.stringify({ p: n.prim, c: n.curves }) === JSON.stringify({ p: cgDefaultNode().prim, c: cgDefaultNode().curves }));
+EFFECTS.grade = {
+  name: 'Color grade',
+  params: [],
+  pad: () => 0,
+  run(c, p) {
+    const nodes = Array.isArray(p.nodes) ? p.nodes : [];
+    if (cgIsIdentity(nodes)) return c;
+    const img = pixels(c);
+    cgApplyLUT(img, cgBuildLUT(nodes));
+    return toCanvas(img);
+  }
+};
+$('#fxAdd').add(new Option('Color grade', 'grade'));
+
+// ---------- the Color page ----------
+const cgS = { open: false, T: null, eff: null, created: false, sel: 0, tool: 'prim', curve: 'y', scope: 'wave', bypass: false, split: false,
+  src: null, view: null, undo: [], redo: [], raf: 0, drag: null };
+const cgNode = () => cgS.eff.nodes[cgS.sel];
+function cgTarget() {
+  const o = selection[selection.length - 1];
+  return o && !isDistorter(o) ? o : activeLayer();
+}
+function openColorPage() {
+  if (builder.active || persp) return;
+  if (textEdit) finishTextEdit();
+  const T = cgTarget();
+  if (!T || (isLayer(T) && !T.children.length)) return toast('Draw or place something first, then grade it here');
+  let eff = effectsOf(T).find(e => e.type === 'grade');
+  cgS.created = !eff;
+  if (!eff) { eff = { id: newId(), type: 'grade', on: true, nodes: [cgDefaultNode()] }; T.data.effects = [...effectsOf(T), eff]; }
+  if (!eff.nodes || !eff.nodes.length) eff.nodes = [cgDefaultNode()];
+  eff.nodes.forEach((n, i) => { if (!n.x && !n.y) { n.x = 30 + i * 120; n.y = 60; } });
+  Object.assign(cgS, { open: true, T, eff, sel: Math.min(cgS.sel, eff.nodes.length - 1), undo: [], redo: [], bypass: false });
+  cgS.start = JSON.stringify(eff.nodes);
+  // the picture going into the grade: the object with every effect before the grade
+  const list = liveEffects(T), gi = list.findIndex(e => e.type === 'grade');
+  const before = gi < 0 ? list : list.slice(0, gi);
+  const res = renderTarget(T, before, Math.min(3, (window.devicePixelRatio || 1) * 2), T.strokeBounds.expand(padOf(before)), 1.6e6);
+  if (!res || !res.canvas) return toast('Nothing to grade there');
+  cgS.src = pixels(res.canvas);
+  $('#cgTarget').textContent = (isLayer(T) ? 'Layer: ' : '') + (T.name || 'Object');
+  $('#colorPage').hidden = false;
+  $$('#pageTabs button').forEach(b => b.classList.toggle('on', b.dataset.pg === 'color'));
+  cgRenderAll();
+}
+function closeColorPage() {
+  if (!cgS.open) return;
+  cgS.open = false;
+  $('#colorPage').hidden = true;
+  $$('#pageTabs button').forEach(b => b.classList.toggle('on', b.dataset.pg === 'design'));
+  const T = cgS.T, eff = cgS.eff;
+  if (cgS.created && cgIsIdentity(eff.nodes)) T.data.effects = effectsOf(T).filter(e => e !== eff);
+  if (JSON.stringify(eff.nodes) !== cgS.start || cgS.created) commit(); else refresh();
+  scheduleFx();
+}
+// one undo step per finished gesture (pointer up / slider release)
+function cgPush() {
+  const s = JSON.stringify(cgS.eff.nodes);
+  if (cgS.undo[cgS.undo.length - 1] === s) return;
+  cgS.undo.push(s); if (cgS.undo.length > 200) cgS.undo.shift();
+  cgS.redo = [];
+}
+function cgBegin() { if (!cgS.undo.length || cgS.undo[cgS.undo.length - 1] !== JSON.stringify(cgS.eff.nodes)) cgPush(); }
+function cgUndo(redo) {
+  const from = redo ? cgS.redo : cgS.undo, to = redo ? cgS.undo : cgS.redo;
+  const cur = JSON.stringify(cgS.eff.nodes);
+  let s = from.pop();
+  while (s === cur && from.length) s = from.pop();
+  if (!s || s === cur) return;
+  to.push(cur);
+  cgS.eff.nodes = JSON.parse(s);
+  cgS.sel = Math.min(cgS.sel, cgS.eff.nodes.length - 1);
+  cgRenderAll();
+}
+function cgChanged() {   // live: redraw the viewer and scopes on the next frame
+  if (cgS.raf) return;
+  cgS.raf = requestAnimationFrame(() => { cgS.raf = 0; cgRenderView(); cgRenderNodes(); });
+}
+function cgRenderAll() { cgRenderTools(); cgRenderNodes(); cgRenderView(); }
+
+// ---- viewer + scopes ----
+function cgRenderView() {
+  const cv = $('#cgView'), box = cv.parentElement.getBoundingClientRect(), src = cgS.src;
+  if (!src) return;
+  const dpr = window.devicePixelRatio || 1, k = Math.min((box.width - 24) / src.width, (box.height - 24) / src.height);
+  const W = Math.max(1, Math.round(src.width * k)), H = Math.max(1, Math.round(src.height * k));
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const sc = toCanvas(src), ctx = cv.getContext('2d');
+  // grade a viewer-sized copy (fast), not the full picture
+  const tmp = mkCanvas(cv.width, cv.height), tx = tmp.getContext('2d', { willReadFrequently: true });
+  tx.imageSmoothingQuality = 'high'; tx.drawImage(sc, 0, 0, cv.width, cv.height);
+  const raw = tx.getImageData(0, 0, cv.width, cv.height);
+  const graded = new ImageData(new Uint8ClampedArray(raw.data), raw.width, raw.height);
+  if (!cgIsIdentity(cgS.eff.nodes)) cgApplyLUT(graded, cgBuildLUT(cgS.eff.nodes));
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.putImageData(cgS.bypass ? raw : graded, 0, 0);
+  if (cgS.split && !cgS.bypass) {
+    const half = Math.round(cv.width / 2);
+    ctx.putImageData(raw, 0, 0, 0, 0, half, cv.height);
+    ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillRect(half, 0, Math.max(1, dpr), cv.height);
+  }
+  cgRenderScope(cgS.bypass ? raw : graded);
+}
+function cgRenderScope(img) {
+  const cv = $('#cgScope'), box = cv.parentElement.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const W = Math.max(50, Math.floor(box.width - 16)), H = Math.max(50, Math.floor(box.height - 16));
+  cv.style.width = W + 'px'; cv.style.height = H + 'px'; cv.width = W * dpr; cv.height = H * dpr;
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#0c0d0f'; ctx.fillRect(0, 0, W, H);
+  // sample the picture down to at most ~90k pixels
+  const step = Math.max(1, Math.round(Math.sqrt(img.width * img.height / 90000)));
+  const d = img.data, sw = Math.ceil(img.width / step);
+  const mode = cgS.scope;
+  const grat = (y, t) => { ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.beginPath(); ctx.moveTo(0, y + .5); ctx.lineTo(W, y + .5); ctx.stroke(); ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.font = '9px sans-serif'; ctx.fillText(t, 2, y - 2 < 9 ? y + 10 : y - 2); };
+  if (mode === 'wave' || mode === 'parade') {
+    const pad = 4, PH = H - pad * 2;
+    const panels = mode === 'wave' ? [[null, 0, W]] : [[0, 0, W / 3], [1, W / 3, W / 3], [2, 2 * W / 3, W / 3]];
+    const out = ctx.createImageData(W * dpr | 0, H * dpr | 0), o = out.data, OW = out.width, OH = out.height;
+    const acc = new Float32Array(OW * OH * 3);
+    for (const [ch, x0, pw] of panels) {
+      for (let y = 0; y < img.height; y += step) for (let x = 0; x < img.width; x += step) {
+        const i = (y * img.width + x) * 4; if (!d[i + 3]) continue;
+        const v = ch == null ? (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255 : d[i + ch] / 255;
+        const px = ((x0 + x / img.width * pw) * dpr) | 0, py = ((pad + (1 - v) * PH) * dpr) | 0;
+        const j = (py * OW + px) * 3;
+        if (ch == null) { acc[j] += 1; acc[j + 1] += 1; acc[j + 2] += 1; } else acc[j + ch] += 1.6;
+      }
+    }
+    const gain = 18 / Math.max(1, (img.width / step) * (img.height / step) / (W * 6));
+    for (let p = 0, q = 0; p < acc.length; p += 3, q += 4) {
+      if (!acc[p] && !acc[p + 1] && !acc[p + 2]) { o[q + 3] = 0; continue; }
+      o[q] = Math.min(255, acc[p] * gain * (mode === 'wave' ? 0.75 : 1) * 40); o[q + 1] = Math.min(255, acc[p + 1] * gain * 40); o[q + 2] = Math.min(255, acc[p + 2] * gain * (mode === 'wave' ? 0.8 : 1) * 40);
+      o[q + 3] = 255;
+    }
+    const t = mkCanvas(OW, OH); t.getContext('2d').putImageData(out, 0, 0);
+    ctx.drawImage(t, 0, 0, W, H);
+    for (const [v, s] of [[1, '100'], [0.75, '75'], [0.5, '50'], [0.25, '25'], [0, '0']]) grat(pad + (1 - v) * PH, s);
+    if (mode === 'parade') { ctx.strokeStyle = 'rgba(255,255,255,.15)'; for (const x of [W / 3, 2 * W / 3]) { ctx.beginPath(); ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, H); ctx.stroke(); } }
+  } else if (mode === 'vector') {
+    const S = Math.min(W, H) - 10, cx = W / 2, cy = H / 2, R = S / 2, scl = R / 0.5;
+    ctx.strokeStyle = 'rgba(255,255,255,.14)';
+    for (const f of [1, 0.75, 0.5, 0.25]) { ctx.beginPath(); ctx.arc(cx, cy, R * f, 0, 7); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy); ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R); ctx.stroke();
+    const toXY = (r, g, b) => { const Y = 0.2126 * r + 0.7152 * g + 0.0722 * b; return [cx + (b - Y) / 1.8556 * scl, cy - (r - Y) / 1.5748 * scl]; };
+    // skin-tone line: the direction every human skin tone falls on, whatever the ethnicity
+    const sk = toXY(0.87, 0.65, 0.53), ang = Math.atan2(sk[1] - cy, sk[0] - cx);
+    ctx.strokeStyle = 'rgba(255,200,150,.45)'; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(ang) * R, cy + Math.sin(ang) * R); ctx.stroke(); ctx.setLineDash([]);
+    ctx.font = '9px sans-serif';
+    for (const [n, c] of [['R', [.75, 0, 0]], ['Yl', [.75, .75, 0]], ['G', [0, .75, 0]], ['Cy', [0, .75, .75]], ['B', [0, 0, .75]], ['Mg', [.75, 0, .75]]]) {
+      const [x, y] = toXY(...c);
+      ctx.strokeStyle = `rgba(${c.map(v => v ? 255 : 90).join(',')},.8)`; ctx.strokeRect(x - 4, y - 4, 8, 8);
+      ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.fillText(n, x + 6, y + 3);
+    }
+    const out = ctx.getImageData(0, 0, W * dpr | 0, H * dpr | 0), o = out.data, OW = out.width;
+    for (let y = 0; y < img.height; y += step) for (let x = 0; x < img.width; x += step) {
+      const i = (y * img.width + x) * 4; if (!d[i + 3]) continue;
+      const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255;
+      const [px, py] = toXY(r, g, b), j = (((py * dpr) | 0) * OW + ((px * dpr) | 0)) * 4;
+      if (j < 0 || j >= o.length) continue;
+      o[j] = Math.min(255, o[j] + 30 + r * 60); o[j + 1] = Math.min(255, o[j + 1] + 30 + g * 60); o[j + 2] = Math.min(255, o[j + 2] + 30 + b * 60); o[j + 3] = 255;
+    }
+    ctx.putImageData(out, 0, 0);
+  } else {
+    const bins = [new Float32Array(256), new Float32Array(256), new Float32Array(256)];
+    for (let y = 0; y < img.height; y += step) for (let x = 0; x < img.width; x += step) {
+      const i = (y * img.width + x) * 4; if (!d[i + 3]) continue;
+      bins[0][d[i]]++; bins[1][d[i + 1]]++; bins[2][d[i + 2]]++;
+    }
+    const mx = Math.max(1, ...bins.map(b => { const s = [...b].sort((p, q) => q - p); return s[3]; }));
+    ctx.globalCompositeOperation = 'lighter';
+    ['rgba(255,70,70,.75)', 'rgba(70,230,90,.75)', 'rgba(80,130,255,.8)'].forEach((col, ch) => {
+      ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, H);
+      for (let v = 0; v < 256; v++) ctx.lineTo(v / 255 * W, H - Math.min(1, bins[ch][v] / mx) * (H - 6));
+      ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+    });
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = 'rgba(255,255,255,.12)'; for (const f of [0.25, 0.5, 0.75]) { ctx.beginPath(); ctx.moveTo(f * W + .5, 0); ctx.lineTo(f * W + .5, H); ctx.stroke(); }
+  }
+  $('#cgScopeInfo').textContent = CG_SCOPE_INFO[mode];
+}
+const CG_SCOPE_INFO = {
+  wave: 'Waveform: left-to-right is the picture left-to-right, height is brightness. Keep blacks just above 0 and whites below 100.',
+  parade: 'Parade: the same as the waveform for red, green and blue side by side. If all three line up at the bottom and top, the image is neutral.',
+  vector: 'Vectorscope: direction = hue, distance from the centre = saturation. Skin tones should sit on the dashed line.',
+  hist: 'Histogram: how many pixels at each brightness. Piled up at an edge = clipped (lost detail).',
+};
+
+// ---- node graph ----
+function cgRenderNodes() {
+  const svg = $('#cgGraph'), nodes = cgS.eff.nodes, box = svg.getBoundingClientRect();
+  const NW = 96, NH = 58, inX = 10, outX = Math.max(box.width - 26, 0), midY = 60;
+  let h = '';
+  const port = (x, y, c) => `<circle cx="${x}" cy="${y}" r="5" fill="${c}"/>`;
+  // links: input -> 01 -> 02 ... -> output
+  let px = inX + 6, py = midY + NH / 2;
+  const path = (x1, y1, x2, y2) => `<path d="M${x1} ${y1} C${x1 + 40} ${y1} ${x2 - 40} ${y2} ${x2} ${y2}" fill="none" stroke="#7a8090" stroke-width="1.6"/>`;
+  nodes.forEach(n => { h += path(px, py, n.x, n.y + NH / 2); px = n.x + NW; py = n.y + NH / 2; });
+  h += path(px, py, outX, midY + NH / 2);
+  h += port(inX, midY + NH / 2, '#3fbf6f') + `<text x="${inX - 4}" y="${midY + NH / 2 - 10}" class="cg-port">IN</text>`;
+  h += port(outX, midY + NH / 2, '#3fbf6f') + `<text x="${outX - 12}" y="${midY + NH / 2 - 10}" class="cg-port">OUT</text>`;
+  nodes.forEach((n, i) => {
+    const sel = i === cgS.sel, off = n.on === false, id = String(i + 1).padStart(2, '0');
+    const lbl = (n.label || cgNodeSummary(n)).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    h += `<g class="cg-node${sel ? ' sel' : ''}${off ? ' off' : ''}" data-i="${i}" transform="translate(${n.x},${n.y})">
+      <rect width="${NW}" height="${NH}"/>
+      <text x="7" y="15" class="cg-id">${id}</text>
+      <text x="7" y="33" class="cg-lbl">${lbl.slice(0, 14)}</text>
+      <text x="7" y="49" class="cg-sub">${off ? 'off' : ''}</text>
+      ${port(0, NH / 2, '#9aa3b5')}${port(NW, NH / 2, '#9aa3b5')}</g>`;
+  });
+  svg.innerHTML = h;
+  $('#cgNodeOn').textContent = cgNode().on === false ? 'Turn on' : 'Turn off';
+  $('#cgNodeDel').disabled = nodes.length < 2;
+}
+function cgNodeSummary(n) {
+  const d = cgDefaultNode(), parts = [];
+  if (JSON.stringify(n.prim) !== JSON.stringify(d.prim)) parts.push('Primaries');
+  if (['y', 'r', 'g', 'b'].some(k => JSON.stringify(n.curves[k]) !== JSON.stringify(d.curves[k]))) parts.push('Curves');
+  if (['hh', 'hs', 'hl', 'ls', 'ss'].some(k => n.curves[k].length)) parts.push('Secondary');
+  return parts.length ? parts.join(' + ').replace('Primaries + Curves + Secondary', 'Prim+Curv+Sec').replace('Primaries + Curves', 'Prim + Curves').replace('Primaries + Secondary', 'Prim + Sec').replace('Curves + Secondary', 'Curves + Sec') : 'empty';
+}
+function cgAddNode() {
+  cgBegin();
+  const nodes = cgS.eff.nodes, cur = nodes[cgS.sel], n = cgDefaultNode();
+  n.x = cur.x + 120; n.y = cur.y;
+  for (const m of nodes.slice(cgS.sel + 1)) m.x += 120;   // make room to the right
+  nodes.splice(cgS.sel + 1, 0, n);
+  cgS.sel++;
+  cgPush(); cgRenderAll();
+}
+function cgDeleteNode() {
+  const nodes = cgS.eff.nodes;
+  if (nodes.length < 2) return;
+  cgBegin();
+  const gone = nodes.splice(cgS.sel, 1)[0];
+  for (const m of nodes.slice(cgS.sel)) m.x -= 120;
+  cgS.sel = Math.max(0, cgS.sel - 1);
+  cgPush(); cgRenderAll();
+  toast('Node ' + (gone.label || 'deleted'));
+}
+function cgToggleNode() { cgBegin(); const n = cgNode(); n.on = n.on === false; cgPush(); cgRenderAll(); }
+function cgResetNode() { cgBegin(); const n = cgNode(), d = cgDefaultNode(); n.prim = d.prim; n.curves = d.curves; cgPush(); cgRenderAll(); }
+$('#cgGraph').addEventListener('pointerdown', e => {
+  const g = e.target.closest('.cg-node'); if (!g) return;
+  const i = +g.dataset.i, n = cgS.eff.nodes[i];
+  cgS.sel = i; cgRenderAll();
+  const sx = e.clientX, sy = e.clientY, ox = n.x, oy = n.y;
+  const mv = ev => { n.x = Math.max(20, ox + ev.clientX - sx); n.y = Math.max(4, oy + ev.clientY - sy); cgRenderNodes(); };
+  const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
+  window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+});
+$('#cgGraph').addEventListener('dblclick', e => {
+  const g = e.target.closest('.cg-node'); if (!g) return;
+  const n = cgS.eff.nodes[+g.dataset.i], inp = $('#cgRename');
+  const r = g.getBoundingClientRect();
+  inp.hidden = false; inp.value = n.label || ''; inp.style.left = r.left + 'px'; inp.style.top = (r.top + r.height / 2 - 12) + 'px'; inp.style.width = r.width + 'px';
+  inp.focus(); inp.select();
+  const done = ok => { inp.hidden = true; inp.onkeydown = inp.onblur = null; if (ok) { cgBegin(); n.label = inp.value.trim().slice(0, 30); cgPush(); cgRenderNodes(); } };
+  inp.onkeydown = ev => { ev.stopPropagation(); if (ev.key === 'Enter') done(true); else if (ev.key === 'Escape') done(false); };
+  inp.onblur = () => done(true);
+});
+$('#cgAddNode').onclick = cgAddNode;
+$('#cgNodeDel').onclick = cgDeleteNode;
+$('#cgNodeOn').onclick = cgToggleNode;
+$('#cgNodeReset').onclick = cgResetNode;
+
+// ---- tools: primaries (wheels + sliders), curves, learn ----
+const CG_WHEELS = [
+  ['lift', 'Lift', 'Shadows. Pushing a colour here tints the darkest parts most and leaves whites alone.'],
+  ['gamma', 'Gamma', 'Midtones. The most natural-looking place to set the overall colour and brightness.'],
+  ['gain', 'Gain', 'Highlights. Tints and brightens the brightest parts most; blacks stay put.'],
+  ['offset', 'Offset', 'Everything equally: shifts the whole picture. Good for a first overall colour balance.'],
+];
+const CG_SLIDERS = [
+  ['contrast', 'Contrast', 0, 2, 0.01, 'Spreads brightness away from the pivot: darker darks, brighter brights.'],
+  ['pivot', 'Pivot', 0, 1, 0.005, 'The brightness that contrast turns around: lower keeps more shadow detail, higher more highlight detail.'],
+  ['sat', 'Saturation', 0, 2, 0.01, 'How strong all colours are. 0 = black and white.'],
+  ['hue', 'Hue', -180, 180, 1, 'Turns every colour around the colour wheel.'],
+  ['temp', 'Temp', -1, 1, 0.01, 'Warmer (orange) or cooler (blue), like white balance.'],
+  ['tint', 'Tint', -1, 1, 0.01, 'Green or magenta, the other half of white balance.'],
+];
+let cgWheelImg = null;
+function cgWheelBg(S) {
+  if (cgWheelImg && cgWheelImg.width === S) return cgWheelImg;
+  const c = mkCanvas(S, S), x = c.getContext('2d'), img = x.createImageData(S, S), d = img.data, R = S / 2;
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const dx = (i + 0.5 - R) / R, dy = -(j + 0.5 - R) / R, r = Math.hypot(dx, dy), o = (j * S + i) * 4;
+    if (r > 1) continue;
+    const a = Math.atan2(dy, dx);
+    CGR.PH.forEach((ph, k) => { d[o + k] = 255 * Math.min(1, Math.max(0, 0.36 + 0.34 * r * Math.cos(a - ph * Math.PI / 180))); });
+    d[o + 3] = 255 * Math.min(1, (1 - r) * R);
+  }
+  x.putImageData(img, 0, 0);
+  return (cgWheelImg = c);
+}
+function cgDrawWheel(cv, w) {
+  const dpr = window.devicePixelRatio || 1, S = cv.clientWidth, ctx = cv.getContext('2d');
+  cv.width = cv.height = S * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, S, S);
+  ctx.drawImage(cgWheelBg(S * dpr), 0, 0, S, S);
+  ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.moveTo(S / 2, 6); ctx.lineTo(S / 2, S - 6); ctx.moveTo(6, S / 2); ctx.lineTo(S - 6, S / 2); ctx.stroke();
+  const px = S / 2 + w.x * (S / 2 - 6), py = S / 2 - w.y * (S / 2 - 6);
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, 6, 0, 7); ctx.stroke();
+  ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(px, py, 7.5, 0, 7); ctx.stroke();
+}
+const cgFmt = v => (v >= 0 ? '+' : '') + v.toFixed(2);
+function cgWheelNums(key) {
+  const w = cgNode().prim[key], v = cgWheelVec(w), s = { lift: 0.2, gamma: 0.6, gain: 0.6, offset: 0.2 }[key], m = { lift: 0.5, gamma: 1, gain: 1, offset: 0.5 }[key];
+  return v.map(x => (x * s + w.m * m));
+}
+function cgRenderTools() {
+  $$('#cgTabs button').forEach(b => b.classList.toggle('on', b.dataset.t === cgS.tool));
+  $$('#cgScopeTabs button').forEach(b => b.classList.toggle('on', b.dataset.s === cgS.scope));
+  $('#cgBypass').classList.toggle('on', cgS.bypass); $('#cgSplit').classList.toggle('on', cgS.split);
+  const host = $('#cgTool');
+  const n = cgNode();
+  $('#cgNodeName').textContent = 'Node ' + String(cgS.sel + 1).padStart(2, '0') + (n.label ? ' · ' + n.label : '') + (n.on === false ? ' (off)' : '');
+  if (cgS.tool === 'prim') {
+    host.innerHTML = '';
+    const row = document.createElement('div'); row.className = 'cg-wheels';
+    for (const [key, name, tip] of CG_WHEELS) {
+      const w = n.prim[key], el = document.createElement('div');
+      el.className = 'cg-wheel'; el.title = tip + '\nDrag the dot (Shift = fine). Double-click to reset.';
+      el.innerHTML = `<div class="cg-wh"><span>${name}</span><button class="lp-ic cg-rs" title="Reset ${name}">↺</button></div><canvas></canvas>
+        <div class="cg-nums"></div><input type="range" min="-1" max="1" step="0.005" title="Master: ${name} brightness (double-click to reset)">`;
+      row.appendChild(el);
+      const cv = el.querySelector('canvas'), nums = el.querySelector('.cg-nums'), sl = el.querySelector('input');
+      const upd = () => { cgDrawWheel(cv, w); const v = cgWheelNums(key); nums.innerHTML = v.map((x, k) => `<b style="color:${['#ff7070', '#6fdc7f', '#7fa6ff'][k]}">${cgFmt(x)}</b>`).join(''); sl.value = w.m; };
+      requestAnimationFrame(upd);
+      cv.addEventListener('pointerdown', e => {
+        cgBegin(); cv.setPointerCapture(e.pointerId);
+        const r = cv.getBoundingClientRect(), R = r.width / 2 - 6;
+        let lx = e.clientX, ly = e.clientY;
+        if (!e.shiftKey) { w.x = (e.clientX - r.left - r.width / 2) / R; w.y = -(e.clientY - r.top - r.height / 2) / R; }
+        const clampW = () => { const m = Math.hypot(w.x, w.y); if (m > 1) { w.x /= m; w.y /= m; } };
+        clampW(); upd(); cgChanged();
+        cv.onpointermove = ev => {
+          const f = ev.shiftKey ? 0.15 : 1;
+          w.x += (ev.clientX - lx) / R * f; w.y -= (ev.clientY - ly) / R * f; lx = ev.clientX; ly = ev.clientY;
+          clampW(); upd(); cgChanged();
+        };
+        cv.onpointerup = () => { cv.onpointermove = cv.onpointerup = null; cgPush(); };
+      });
+      cv.addEventListener('dblclick', () => { cgBegin(); w.x = w.y = 0; upd(); cgChanged(); cgPush(); });
+      el.querySelector('.cg-rs').onclick = () => { cgBegin(); w.x = w.y = w.m = 0; upd(); cgChanged(); cgPush(); };
+      sl.addEventListener('pointerdown', cgBegin);
+      sl.oninput = () => { w.m = +sl.value; upd(); cgChanged(); };
+      sl.onchange = () => cgPush();
+      sl.ondblclick = () => { cgBegin(); w.m = 0; upd(); cgChanged(); cgPush(); };
+    }
+    const prim = document.createElement('div'); prim.className = 'cg-prim'; host.appendChild(prim);
+    prim.appendChild(row);
+    const sls = document.createElement('div'); sls.className = 'cg-sliders';
+    for (const [k, name, mn, mx, st, tip] of CG_SLIDERS) {
+      const d = cgDefaultNode().prim[k], el = document.createElement('label');
+      el.className = 'cg-sl'; el.title = tip + '\nDouble-click to reset.';
+      el.innerHTML = `<span>${name}</span><input type="range" min="${mn}" max="${mx}" step="${st}"><input type="number" step="${st}">`;
+      const [r, num] = el.querySelectorAll('input');
+      r.value = num.value = n.prim[k];
+      r.addEventListener('pointerdown', cgBegin);
+      r.oninput = () => { n.prim[k] = +r.value; num.value = r.value; cgChanged(); };
+      r.onchange = () => cgPush();
+      num.onchange = () => { cgBegin(); n.prim[k] = Math.min(mx, Math.max(mn, +num.value || 0)); r.value = num.value = n.prim[k]; cgChanged(); cgPush(); };
+      r.ondblclick = () => { cgBegin(); n.prim[k] = d; r.value = num.value = d; cgChanged(); cgPush(); };
+      sls.appendChild(el);
+    }
+    prim.appendChild(sls);
+    $('#cgHint').textContent = 'Primaries: balance first (Offset), then set black and white points with Lift and Gain, then the look with Gamma. Watch the parade while you do it.';
+  } else if (cgS.tool === 'curves') {
+    host.innerHTML = `<div class="cg-curves"><div class="cg-cmodes">${['y', 'hh', 'hs', 'hl', 'ls', 'ss'].map(k => `<button data-c="${k}">${k === 'y' ? 'Custom' : CG_CURVES[k].name}</button>`).join('')}</div>
+      <div class="cg-cmain"><div class="cg-cbar"></div><canvas id="cgCurve"></canvas></div></div>`;
+    const custom = ['y', 'r', 'g', 'b'].includes(cgS.curve);
+    host.querySelectorAll('.cg-cmodes button').forEach(b => { b.classList.toggle('on', b.dataset.c === (custom ? 'y' : cgS.curve)); b.onclick = () => { cgS.curve = b.dataset.c; cgRenderTools(); }; });
+    const bar = host.querySelector('.cg-cbar');
+    if (custom) {
+      bar.innerHTML = ['y', 'r', 'g', 'b'].map(k => `<button class="cg-ch ch-${k}${cgS.curve === k ? ' on' : ''}" data-k="${k}" title="${{ y: 'Luminance: all three channels together', r: 'Red channel', g: 'Green channel', b: 'Blue channel' }[k]}">${k.toUpperCase()}</button>`).join('');
+      bar.querySelectorAll('.cg-ch').forEach(b => b.onclick = () => { cgS.curve = b.dataset.k; cgRenderTools(); });
+    } else {
+      const K = CG_CURVES[cgS.curve];
+      if (K.xAxis === 'hue') bar.innerHTML = '<span class="mut">Add points at:</span>' + [['Red', 0], ['Yellow', 1 / 6], ['Green', 2 / 6], ['Cyan', 3 / 6], ['Blue', 4 / 6], ['Magenta', 5 / 6]].map(([nm, x]) => `<button class="cg-dot" data-x="${x}" title="${nm}" style="background:${cgHueCss(x)}"></button>`).join('');
+      bar.querySelectorAll('.cg-dot').forEach(b => b.onclick = () => { cgBegin(); const x = +b.dataset.x, P = cgNode().curves[cgS.curve]; for (const dx of [-1 / 12, 0, 1 / 12]) { const xx = ((x + dx) % 1 + 1) % 1; if (!P.some(p => Math.abs(p[0] - xx) < 0.01)) P.push([xx, 0.5]); } cgPush(); cgDrawCurve(); cgChanged(); });
+    }
+    const rs = document.createElement('button'); rs.className = 'btn mini'; rs.textContent = 'Reset curve'; rs.style.marginLeft = 'auto';
+    rs.onclick = () => { cgBegin(); cgNode().curves[cgS.curve] = JSON.parse(JSON.stringify(cgDefaultNode().curves[cgS.curve])); cgPush(); cgDrawCurve(); cgChanged(); };
+    bar.appendChild(rs);
+    cgBindCurve($('#cgCurve'));
+    requestAnimationFrame(cgDrawCurve);
+    $('#cgHint').textContent = custom
+      ? 'Custom curves: x = input brightness, y = output. An S-shape adds contrast; lift the bottom-left for faded blacks. Click to add a point, drag it, double-click to remove.'
+      : CG_CURVES[cgS.curve].name + ': ' + CG_CURVES[cgS.curve].yInfo + '. Click to add points (or use the colour dots), drag them, double-click to remove.';
+  } else {
+    host.innerHTML = CG_LEARN;
+    $('#cgHint').textContent = 'A typical order: 1 balance → 2 contrast → 3 saturation → 4 fix single colours → 5 creative look, one node each.';
+  }
+}
+// what colour a hue-curve x position stands for (same maths as the grade, so the strip matches)
+function cgHueCss(x) {
+  const a = CG_HUE0 + x * Math.PI * 2, c = 0.22, Y = 0.55, nb = c * Math.cos(a), nr = c * Math.sin(a);
+  const r = Y + 1.5748 * nr, b = Y + 1.8556 * nb, g = (Y - 0.2126 * r - 0.0722 * b) / 0.7152;
+  return `rgb(${[r, g, b].map(v => Math.round(255 * Math.min(1, Math.max(0, v)))).join(',')})`;
+}
+function cgCurveRect(cv) { const W = cv.clientWidth, H = cv.clientHeight, p = 10; return { x: p, y: p, w: W - 2 * p, h: H - 2 * p, W, H }; }
+function cgDrawCurve() {
+  const cv = $('#cgCurve'); if (!cv) return;
+  const dpr = window.devicePixelRatio || 1, R = cgCurveRect(cv), ctx = cv.getContext('2d');
+  cv.width = R.W * dpr; cv.height = R.H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#121316'; ctx.fillRect(0, 0, R.W, R.H);
+  const kind = cgS.curve, K = CG_CURVES[kind];
+  // background: what the x axis means
+  if (K.xAxis === 'hue') { for (let i = 0; i < R.w; i++) { ctx.fillStyle = cgHueCss(i / R.w); ctx.globalAlpha = 0.28; ctx.fillRect(R.x + i, R.y, 1.5, R.h); } ctx.globalAlpha = 1; }
+  else if (K.xAxis) { const g = ctx.createLinearGradient(R.x, 0, R.x + R.w, 0); g.addColorStop(0, K.xAxis === 'lum' ? '#000' : '#777'); g.addColorStop(1, K.xAxis === 'lum' ? '#fff' : '#e0457b'); ctx.globalAlpha = 0.22; ctx.fillStyle = g; ctx.fillRect(R.x, R.y, R.w, R.h); ctx.globalAlpha = 1; }
+  ctx.strokeStyle = 'rgba(255,255,255,.08)';
+  for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(R.x + R.w * i / 4 + .5, R.y); ctx.lineTo(R.x + R.w * i / 4 + .5, R.y + R.h); ctx.moveTo(R.x, R.y + R.h * i / 4 + .5); ctx.lineTo(R.x + R.w, R.y + R.h * i / 4 + .5); ctx.stroke(); }
+  // a histogram of the input behind custom curves helps place points
+  const col = { y: '#e6e6e6', r: '#ff6b6b', g: '#5fdc75', b: '#6f9bff' }[kind] || '#e6e6e6';
+  if (K.neutral == null) { ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(R.x, R.y + R.h); ctx.lineTo(R.x + R.w, R.y); ctx.stroke(); ctx.setLineDash([]); }
+  else { ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.beginPath(); ctx.moveTo(R.x, R.y + R.h / 2 + .5); ctx.lineTo(R.x + R.w, R.y + R.h / 2 + .5); ctx.stroke(); }
+  const pts = cgNode().curves[kind], L = cgCurveLUT(pts, kind, 512);
+  ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath();
+  for (let i = 0; i < 512; i++) { const x = R.x + i / 511 * R.w, y = R.y + (1 - L[i]) * R.h; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+  ctx.stroke(); ctx.lineWidth = 1;
+  for (const p of pts) { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.beginPath(); ctx.rect(R.x + p[0] * R.w - 4, R.y + (1 - p[1]) * R.h - 4, 8, 8); ctx.fill(); ctx.stroke(); }
+}
+function cgBindCurve(cv) {
+  const toV = e => { const r = cv.getBoundingClientRect(), R = cgCurveRect(cv); return [Math.min(1, Math.max(0, (e.clientX - r.left - R.x) / R.w)), Math.min(1, Math.max(0, 1 - (e.clientY - r.top - R.y) / R.h))]; };
+  const hit = v => { const P = cgNode().curves[cgS.curve], R = cgCurveRect(cv); let best = -1, bd = 9; P.forEach((p, i) => { const d = Math.hypot((p[0] - v[0]) * R.w, (p[1] - v[1]) * R.h); if (d < bd) { bd = d; best = i; } }); return best; };
+  cv.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    cgBegin();
+    const P = cgNode().curves[cgS.curve], v = toV(e), custom = CG_CURVES[cgS.curve].neutral == null;
+    let i = hit(v);
+    if (i < 0) {
+      if (custom) v[1] = cgLook(cgCurveLUT(P, cgS.curve), v[0]);   // a new point sits on the curve
+      // like Resolve: the first point on a hue curve also pins its neighbours, so only that colour moves
+      if (CG_CURVES[cgS.curve].periodic && !P.length) for (const dx of [-1 / 8, 1 / 8]) P.push([((v[0] + dx) % 1 + 1) % 1, 0.5]);
+      else if (CG_CURVES[cgS.curve].neutral != null && !custom && !P.length) v[1] = 0.5;
+      P.push(v); P.sort((a, b) => a[0] - b[0]); i = P.indexOf(v);
+    }
+    const p = P[i], fixedX = custom && (p[0] === 0 || p[0] === 1) && (i === 0 || i === P.length - 1);
+    cv.setPointerCapture(e.pointerId);
+    cv.onpointermove = ev => { const w = toV(ev); if (!fixedX) p[0] = w[0]; p[1] = w[1]; P.sort((a, b) => a[0] - b[0]); cgDrawCurve(); cgChanged(); };
+    cv.onpointerup = () => { cv.onpointermove = cv.onpointerup = null; cgPush(); };
+    cgDrawCurve(); cgChanged();
+  });
+  cv.addEventListener('dblclick', e => {
+    const P = cgNode().curves[cgS.curve], i = hit(toV(e)), custom = CG_CURVES[cgS.curve].neutral == null;
+    if (i < 0 || (custom && (i === 0 || i === P.length - 1))) return;
+    cgBegin(); P.splice(i, 1); cgPush(); cgDrawCurve(); cgChanged();
+  });
+  cv.addEventListener('contextmenu', e => { e.preventDefault(); cv.dispatchEvent(new MouseEvent('dblclick', e)); });
+}
+const CG_LEARN = `<div class="cg-learn">
+  <section><b>1 · Balance</b><p>Make whites look white and greys look grey. Use <i>Offset</i> or the <i>Gain</i> wheel, and watch the <i>Parade</i>: when red, green and blue line up at the top and bottom, the picture is neutral.</p></section>
+  <section><b>2 · Contrast</b><p>Set the darkest and brightest points with <i>Lift</i> and <i>Gain</i> (master sliders), or with an S-shaped <i>Custom curve</i>. On the <i>Waveform</i> keep blacks just above 0 and whites just under 100.</p></section>
+  <section><b>3 · Saturation</b><p>Raise <i>Saturation</i> carefully. <i>Sat vs Sat</i> boosts dull colours without pushing strong ones; <i>Lum vs Sat</i> keeps shadows clean.</p></section>
+  <section><b>4 · Fix single colours</b><p>Secondary curves change one colour only. <i>Hue vs Hue</i> turns greens toward yellow, for example; <i>Hue vs Sat</i> calms a loud red; <i>Hue vs Lum</i> darkens a blue sky.</p></section>
+  <section><b>5 · The look</b><p>Add a new node and push a style: teal shadows (<i>Lift</i> toward blue-green) with warm highlights (<i>Gain</i> toward orange) is the classic film look. Keep skin on the vectorscope's skin line.</p></section>
+  <section><b>Why nodes?</b><p>Each node is one step. Turn a node off to see what it does, rename it (double-click), and keep corrections (balance) separate from the creative look so each stays easy to change.</p></section>
+  <section><b>Keys</b><p><kbd>Alt S</kbd> new node · <kbd>⌘D</kbd> node on/off · <kbd>⌘Z</kbd> undo · <kbd>B</kbd> before/after · <kbd>Esc</kbd> back to Design</p></section>
+</div>`;
+$$('#cgTabs button').forEach(b => b.onclick = () => { cgS.tool = b.dataset.t; cgRenderTools(); });
+$$('#cgScopeTabs button').forEach(b => b.onclick = () => { cgS.scope = b.dataset.s; cgRenderTools(); cgRenderView(); });
+$('#cgBypass').onclick = () => { cgS.bypass = !cgS.bypass; cgRenderTools(); cgRenderView(); };
+$('#cgSplit').onclick = () => { cgS.split = !cgS.split; cgRenderTools(); cgRenderView(); };
+$('#cgResetAll').onclick = () => { cgBegin(); cgS.eff.nodes = [cgDefaultNode()]; cgS.eff.nodes[0].x = 30; cgS.eff.nodes[0].y = 60; cgS.sel = 0; cgPush(); cgRenderAll(); };
+$('#cgDone').onclick = closeColorPage;
+$$('#pageTabs button').forEach(b => b.onclick = () => b.dataset.pg === 'color' ? (cgS.open || openColorPage()) : closeColorPage());
+window.addEventListener('resize', () => { if (cgS.open) { cgRenderView(); cgRenderNodes(); if (cgS.tool === 'curves') cgDrawCurve(); } });
+// keys on the Color page never reach the drawing
+window.addEventListener('keydown', e => {
+  if (!cgS.open) return;
+  const t = e.target, typing = t.closest && t.closest('input[type=number], input[type=text], #cgRename');
+  const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
+  e.stopPropagation();
+  if (typing && !(mod && k === 'z')) return;
+  if (mod && k === 'z') { e.preventDefault(); cgUndo(e.shiftKey); }
+  else if (mod && k === 'y') { e.preventDefault(); cgUndo(true); }
+  else if (mod && k === 'd') { e.preventDefault(); cgToggleNode(); }
+  else if (e.altKey && k === 's' || e.code === 'KeyS' && e.altKey) { e.preventDefault(); cgAddNode(); }
+  else if (k === 'b' && !mod) { cgS.bypass = !cgS.bypass; cgRenderTools(); cgRenderView(); }
+  else if (e.key === 'Escape') { e.preventDefault(); closeColorPage(); }
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && !t.closest('input')) { e.preventDefault(); cgDeleteNode(); }
+}, true);
+
 // ---- resizable side bars and layer list ----
 (() => {
   const app = $('#app'), lyr = $('#lyrSec');
