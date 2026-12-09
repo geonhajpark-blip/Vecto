@@ -171,6 +171,8 @@
   #objList .layer > .ic{visibility:hidden}
   #objList .layer:hover > .ic,#objList .layer > .ic.on,#objList .layer.off > .ic:first-of-type{visibility:visible}
   #objList .layer > .ic.caret{visibility:visible}
+  #objList .layer:not(:hover) > .ic:not(.on):not(.caret){display:none}
+  #objList .layer.off:not(:hover) > .ic:first-of-type{display:grid}
   /* zoom pill */
   #zoomPill{position:absolute;top:12px;right:12px;z-index:6;display:flex;align-items:center;gap:1px;padding:3px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.3)}
   .zp-b{background:none;border:0;color:var(--muted);height:26px;min-width:26px;border-radius:7px;cursor:pointer;font:inherit;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:0 6px}
@@ -4020,8 +4022,13 @@ function thumbFor(it) {
   try {
     const b = it.strokeBounds, pad = Math.max(b.width, b.height) * 0.08 + 1;
     const wasVisible = it.visible; it.visible = true;
-    const svg = it.exportSVG({ asString: true });
+    let svg = it.exportSVG({ asString: true });
     it.visible = wasVisible;
+    // items with gradients come wrapped in their own <svg> (which would clip them) and use ids shared by every
+    // thumbnail: unwrap, and give the ids a per-thumbnail prefix
+    svg = svg.replace(/^<svg[^>]*>/, '<g>').replace(/<\/svg>$/, '</g>');
+    const pre = 't' + (thumbFor.n = (thumbFor.n || 0) + 1) + '-';
+    svg = svg.replace(/\bid="([^"]+)"/g, (m, id) => /^(color|clip|mask|pattern)-/.test(id) ? `id="${pre}${id}"` : m).replace(/url\(#((?:color|clip|mask|pattern)-[^)]+)\)/g, `url(#${pre}$1)`);
     thumb.innerHTML = `<svg viewBox="${b.x - pad} ${b.y - pad} ${b.width + 2 * pad} ${b.height + 2 * pad}">${svg}</svg>`;
   } catch (e) {}
   return thumb;
