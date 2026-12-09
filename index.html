@@ -9,24 +9,35 @@
 <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Bebas+Neue&family=Dela+Gothic+One&family=Inter:ital,wght@0,400;0,700;1,400;1,700&family=Pacifico&family=Permanent+Marker&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Space+Mono:wght@400;700&family=Zen+Maru+Gothic:wght@400;700&display=swap" rel="stylesheet">
 <style>
   :root{
-    --bg:#1b1c20; --panel:#24252a; --panel2:#2d2f35; --panel3:#35373e; --line:#3a3c43;
-    --text:#e7e8eb; --muted:#9a9ca6; --acc:#4f7cff; --acc-soft:rgba(79,124,255,.18); --pb:#3b3d43; --danger:#ff5b5b;
+    --bg:#18191c; --panel:#222327; --panel2:#2c2e33; --panel3:#373940; --line:#34363c;
+    --text:#f2f3f5; --muted:#b4b7c0; --acc:#4f7cff; --acc-soft:rgba(79,124,255,.18); --pb:#3b3d43; --danger:#ff5b5b;
   }
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
-    font:12px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
-  #app{--lw:210px;--pw:236px;display:grid;grid-template-columns:var(--lw) 1fr var(--pw);grid-template-rows:46px 36px minmax(0,1fr) 28px;height:100vh}
+    font:12.5px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+  #app{--lw:210px;--pw:236px;display:grid;grid-template-columns:var(--lw) 1fr var(--pw);grid-template-rows:46px minmax(0,1fr);height:100vh}
   #app.nopanel{grid-template-columns:var(--lw) 1fr 0}
   #app.noleft{grid-template-columns:0 1fr var(--pw)}
   #app.noleft.nopanel{grid-template-columns:0 1fr 0}
   #app.nopanel #panel{display:none}
   #app.noleft #objPanel{display:none}
   #app > header{grid-row:1;grid-column:1/-1}
-  #app > #lyrBar{grid-row:2;grid-column:1/-1}
-  #app > #objPanel{grid-row:3;grid-column:1}
-  #app > #stage{grid-row:3;grid-column:2}
-  #app > #panel{grid-row:3;grid-column:3}
-  #app > footer{grid-row:4;grid-column:1/-1}
+  #app > #lyrBar{display:none}
+  #app > #objPanel{grid-row:2;grid-column:1}
+  #app > #stage{grid-row:2;grid-column:2}
+  #app > #panel{grid-row:2;grid-column:3}
+  #app > footer{display:none}
+  .sbz{grid-row:2;grid-column:2;z-index:30;width:9px;cursor:col-resize;position:relative}
+  .sbz::after{content:"";position:absolute;top:0;bottom:0;left:3px;width:3px;border-radius:2px;background:transparent;transition:background .12s}
+  .sbz:hover::after,.sbz.on::after{background:var(--acc)}
+  #rzL{justify-self:start;margin-left:-5px}
+  #rzR{justify-self:end;margin-right:-5px}
+  #app.noleft #rzL,#app.nopanel #rzR{display:none}
+  body.rzing,body.rzing *{cursor:col-resize!important}
+  body.rzing.v,body.rzing.v *{cursor:row-resize!important}
+  #rzLyr{flex:none;height:7px;margin:-4px 0 -3px;cursor:row-resize;position:relative;z-index:3}
+  #rzLyr::after{content:"";position:absolute;left:8px;right:8px;top:2px;height:3px;border-radius:2px;background:transparent;transition:background .12s}
+  #rzLyr:hover::after,#rzLyr.on::after{background:var(--acc)}
 
   /* top bar */
   header{grid-column:1/-1;display:flex;align-items:center;gap:6px;padding:0 10px;background:var(--panel);border-bottom:1px solid var(--line)}
@@ -89,6 +100,62 @@
   /* right panel */
   #panel{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto}
   section{border-bottom:1px solid var(--line);padding:14px 14px 15px}
+
+  /* left panel: layers on top, objects below */
+  #lyrSec{flex:none;border-bottom:1px solid var(--line);padding:8px 8px 8px;max-height:38%;display:flex;flex-direction:column;min-height:0}
+  .lp-head{display:flex;align-items:center;gap:2px;padding:0 2px 6px 6px;font-weight:600;font-size:12px}
+  .lp-head span{flex:1}
+  .lp-ic{background:none;border:0;color:var(--muted);width:24px;height:24px;border-radius:6px;display:grid;place-items:center;cursor:pointer;padding:0;flex:none}
+  .lp-ic:hover:not(:disabled){background:var(--panel3);color:var(--text)}
+  .lp-ic:disabled{opacity:.35;cursor:default}
+  .lp-ic svg{width:15px;height:15px}
+  #bLyrOpts.on{background:var(--panel3);color:var(--text)}
+  #lyrOptsRow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:2px 4px 8px 6px}
+  #lyrOptsRow[hidden]{display:none}
+  #lyrOptsRow .lyr-opts{display:flex;align-items:center;gap:6px;flex:1 1 100%;margin:0}
+  #lyrOptsRow .lyr-opts .mut{display:none}
+  #lyrOptsRow .lyr-opts input[type=range]{flex:1;min-width:0}
+  #lyrOptsRow .lyr-opts .val{width:34px;color:var(--muted);font-size:11.5px}
+  #lyrOptsRow .lyr-opts select{flex:1;height:26px;min-width:0}
+  #lyrOptsRow .lyr-acts{display:flex;gap:2px;margin-left:auto}
+  #lyrChips{display:flex;flex-direction:column;gap:1px;overflow-y:auto;min-height:0;scrollbar-width:thin}
+  #lyrChips .lchip{height:30px;padding:0 4px 0 10px;border:0;border-radius:7px;background:none;gap:2px}
+  #lyrChips .lchip:hover{background:var(--panel2)}
+  #lyrChips .lchip.active{background:var(--panel3);box-shadow:none}
+  #lyrChips .lchip .lname{flex:1;max-width:none;font-weight:500}
+  #lyrChips .lchip.active .lname{font-weight:600}
+  #lyrChips .lchip .ldot,#lyrChips .lchip .seltag{display:none}
+  #lyrChips .lchip .ic{visibility:hidden}
+  #lyrChips .lchip:hover .ic,#lyrChips .lchip .ic.on,#lyrChips .lchip.off .ic:first-of-type{visibility:visible}
+  #lyrChips .lchip.drop-left{box-shadow:inset 0 2px 0 var(--acc)}
+  #lyrChips .lchip.drop-right{box-shadow:inset 0 -2px 0 var(--acc)}
+  #objHead .ldot{display:none}
+  #objHead{border-bottom:0;padding-top:10px;min-height:34px}
+  /* object rows: quieter – eye / lock only on hover (or when hidden / locked) */
+  #objList .layer{border:0;border-radius:7px;padding:3px 6px;gap:8px}
+  #objList .layer:hover{background:var(--panel2)}
+  #objList .layer.sel{background:var(--acc-soft);border:0}
+  #objList .layer .thumb{width:22px;height:22px;border-radius:5px;box-shadow:0 0 0 1px rgba(255,255,255,.06)}
+  #objList .layer .thumb svg{width:18px;height:18px}
+  #objList .layer > .ic{visibility:hidden}
+  #objList .layer:hover > .ic,#objList .layer > .ic.on,#objList .layer.off > .ic:first-of-type{visibility:visible}
+  #objList .layer > .ic.caret{visibility:visible}
+  /* zoom pill */
+  #zoomPill{position:absolute;top:12px;right:12px;z-index:6;display:flex;align-items:center;gap:1px;padding:3px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+  .zp-b{background:none;border:0;color:var(--muted);height:26px;min-width:26px;border-radius:7px;cursor:pointer;font:inherit;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:0 6px}
+  .zp-b:hover{background:var(--panel3);color:var(--text)}
+  .zp-b svg{width:14px;height:14px}
+  .zp-b b{font-weight:500}
+  #zoomPill #zoomLabel{min-width:44px;text-align:center;color:var(--text);font-variant-numeric:tabular-nums}
+  .zp-sep{width:1px;height:16px;background:var(--line);margin:0 3px}
+  /* quieter header and panel */
+  header{border-bottom-color:var(--line)}
+  .dtab{background:none;border-color:transparent}
+  .dtab.on{background:var(--panel3);border-color:transparent}
+  #docNew{border-style:solid;border-color:transparent}
+  #docNew:hover{background:var(--panel3)}
+  header .btn{background:none;border-color:transparent}
+  header .btn:hover:not(:disabled){background:var(--panel3)}
   #panelHint{padding:12px 14px;color:var(--muted);font-size:11.5px;border-bottom:1px solid var(--line)}
   #panelHint[hidden]{display:none}
   h3{margin:0 0 10px;font-size:12px;letter-spacing:0;color:var(--text);font-weight:600;display:flex;justify-content:space-between;align-items:center}
@@ -123,7 +190,7 @@
   .lyr-tools .btn{height:26px;padding:0 8px;font-size:11.5px;gap:5px}
   .lyr-tools .btn svg{width:13px;height:13px}
   .lyr-tools .btn:not(.icon){flex:1;justify-content:center}
-  .lyr-help{color:var(--muted);font-size:10.5px;margin-top:8px;line-height:1.45}
+  .lyr-help{color:var(--muted);font-size:11.5px;margin-top:8px;line-height:1.45}
   .lyr{display:flex;align-items:center;gap:3px;padding:4px 4px 4px 2px;border-radius:6px;cursor:pointer;border:1px solid transparent;font-weight:600;position:relative}
   .lyr:hover{background:var(--panel2)}
   .lyr.active{background:var(--panel3);border-color:#4a4d56}
@@ -132,7 +199,7 @@
   .lyr .lcolor{width:10px;height:10px;border-radius:3px;background:var(--lc);flex:none;margin:0 4px 0 2px;cursor:pointer;box-shadow:0 0 0 1px rgba(0,0,0,.3)}
   .lyr .lname{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .lyr .lname input{height:22px;font-weight:400}
-  .lyr .count{color:var(--muted);font-weight:400;font-size:10.5px;margin-right:2px}
+  .lyr .count{color:var(--muted);font-weight:400;font-size:11.5px;margin-right:2px}
   .lyr .ic{background:none;border:0;color:var(--muted);cursor:pointer;width:20px;height:20px;display:grid;place-items:center;padding:0;border-radius:4px;flex:none}
   .lyr .ic:hover{color:var(--text);background:#41444c}
   .lyr .ic.on{color:var(--acc)}
@@ -145,7 +212,7 @@
   .lyr-kids{display:flex;flex-direction:column;gap:1px;margin:1px 0 3px}
   .lyr-kids .layer{margin-left:22px;font-weight:400}
   .lyr-kids .layer.sel{background:color-mix(in srgb,var(--lc) 18%,transparent);border-color:color-mix(in srgb,var(--lc) 55%,transparent)}
-  .lyr-kids .empty{margin-left:28px;font-size:11px;padding:3px 0}
+  .lyr-kids .empty{margin-left:28px;font-size:11.5px;padding:3px 0}
   #layers .drop-above{box-shadow:inset 0 2px 0 var(--acc)}
   #layers .drop-below{box-shadow:inset 0 -2px 0 var(--acc)}
   #layers .drop-into{border-color:var(--acc)!important;background:var(--acc-soft)}
@@ -163,7 +230,7 @@
   .layer .ic svg{width:14px;height:14px}
   .empty{color:var(--muted);padding:6px 2px}
 
-  footer{grid-column:1/-1;display:flex;align-items:center;gap:16px;padding:0 12px;background:var(--panel);border-top:1px solid var(--line);color:var(--muted);font-size:11px}
+  footer{grid-column:1/-1;display:flex;align-items:center;gap:16px;padding:0 12px;background:var(--panel);border-top:1px solid var(--line);color:var(--muted);font-size:11.5px}
   footer b{color:var(--text);font-weight:500}
   #wheelMode{background:none;border:1px solid var(--line);border-radius:5px;color:var(--muted);font:inherit;height:20px;padding:0 8px;cursor:pointer}
   #wheelMode:hover{color:var(--text);border-color:var(--acc)}
@@ -270,12 +337,12 @@
   .fx-item:hover{background:var(--panel3)}
   .fx-item.on{border-color:var(--acc);background:var(--acc-soft)}
   .fx-item span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .fx-item small{color:var(--muted);font-size:10.5px}
+  .fx-item small{color:var(--muted);font-size:11.5px}
   .fx-dot{width:12px;height:12px;border-radius:3px;flex:none;background:radial-gradient(circle,#ddd 0.7px,transparent 1px) 0 0/3px 3px,#555}
   .fx-dot.area{outline:1px dashed var(--muted);outline-offset:1px}
   .layer .fxb{width:12px;height:12px;flex:none;border-radius:3px;background:radial-gradient(circle,#ddd 0.7px,transparent 1px) 0 0/3px 3px,#555}
   .h3btns{display:flex;gap:4px}
-  .btn.mini{height:22px;padding:0 8px;font-size:11px;text-transform:none;letter-spacing:0;font-weight:500}
+  .btn.mini{height:22px;padding:0 8px;font-size:11.5px;text-transform:none;letter-spacing:0;font-weight:500}
   .seg{display:flex;flex:1;border:1px solid var(--line);border-radius:6px;overflow:hidden}
   .seg button{flex:1;background:var(--panel2);border:0;color:var(--muted);height:26px;cursor:pointer;font:inherit}
   .seg button+button{border-left:1px solid var(--line)}
@@ -291,18 +358,18 @@
   #panel section.folded h3{margin:0}
   #panel h3 small{max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
   #panel .row{gap:5px;margin-bottom:5px}
-  #panel .row label.lbl{width:36px;flex:none;font-size:11px}
+  #panel .row label.lbl{width:36px;flex:none;font-size:11.5px}
   #panel input[type=number],#panel input[type=text],#panel select{height:24px;padding:0 5px}
   #panel input[type=color]{width:26px;height:24px;flex:none}
   #panel .field{height:24px;padding-left:5px}
   #panel .field input{height:22px}
   #panel .grid2{gap:5px}
-  #panel .val{width:32px;font-size:11px}
+  #panel .val{width:32px;font-size:11.5px}
   .none-tg{display:grid;place-items:center;width:24px;height:24px;border:1px solid var(--line);border-radius:5px;background:var(--panel2);cursor:pointer;color:var(--muted);flex:none;position:relative}
   .none-tg input{position:absolute;opacity:0;pointer-events:none}
   .none-tg:has(input:checked){background:var(--danger);border-color:var(--danger);color:#fff}
-  #panel .swatches{gap:3px;margin-top:2px}
-  #panel .swatches button{width:14px;height:14px;border-radius:3px}
+  #panel .swatches{gap:3px;margin-top:2px;display:grid;grid-template-columns:repeat(auto-fill,minmax(11px,1fr))}
+  #panel .swatches button{width:100%;height:auto;aspect-ratio:1;border-radius:3px}
   .field.w{flex:0 0 64px}
   .icon-grid{display:grid;gap:3px;margin-bottom:3px}
   .icon-grid:last-child{margin-bottom:0}
@@ -314,9 +381,9 @@
   .ib:disabled{opacity:.32;cursor:default}
   .ib.hi{background:var(--acc);border-color:var(--acc);color:#fff}
   .seg.sm{margin-bottom:6px;flex:none}
-  .seg.sm button{height:22px;font-size:11px}
+  .seg.sm button{height:22px;font-size:11.5px}
   #fxDraw.on{background:var(--acc);border-color:var(--acc);color:#fff}
-  #fxDistRow{margin:2px 0 4px;font-size:11px}
+  #fxDistRow{margin:2px 0 4px;font-size:11.5px}
   #fxStack{display:flex;flex-direction:column;gap:4px}
   .fxc{border:1px solid var(--line);border-radius:6px;background:var(--panel2)}
   .fxc.open{border-color:#4a4d56}
@@ -349,7 +416,7 @@
   .lchip .ic:hover{color:var(--text);background:#45484f}
   .lchip .ic.on{color:var(--acc)}
   .lchip .ic svg{width:13px;height:13px}
-  .lchip .ic b{font-weight:500;font-size:10.5px}
+  .lchip .ic b{font-weight:500;font-size:11.5px}
   .lchip .caret svg{width:10px;height:10px}
   .lchip.popped .caret{background:var(--acc);color:#fff}
   .lchip.drop-left{box-shadow:inset 3px 0 0 var(--acc)}
@@ -361,7 +428,7 @@
   #lyrBar .lyr-opts input[type=range]{width:80px;flex:none}
   #lyrBar .lyr-opts .val{width:34px}
   #lyrBar .lyr-opts select{width:96px;flex:none;height:24px}
-  #lyrBar .mut{color:var(--muted);font-size:11px}
+  #lyrBar .mut{color:var(--muted);font-size:11.5px}
   #objPop{position:fixed;z-index:40;width:250px;max-height:360px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;
     box-shadow:0 14px 34px rgba(0,0,0,.5);padding:6px}
   #objPop .pop-h{display:flex;align-items:center;gap:2px;padding:0 0 6px 4px;margin-bottom:4px;border-bottom:1px solid var(--line);font-weight:600}
@@ -377,17 +444,15 @@
   #fileMenu button svg{width:15px;height:15px;color:var(--muted)}
   #fileMenu button kbd{margin-left:auto}
   #fileMenu hr{border:0;border-top:1px solid var(--line);margin:3px 2px;width:auto}
-  #panel #imgSec .row label.chk{font-size:11px}
+  #panel #imgSec .row label.chk{font-size:11.5px}
   .fx-expand{margin:6px 0 0!important}
   .fx-expand .btn.mini{flex:1;justify-content:center;padding:0 4px}
-  #panel .fx-expand .lbl{color:var(--muted);font-size:11px;width:40px}
-  #lwGrip{position:absolute;top:0;bottom:0;right:-4px;width:8px;cursor:ew-resize;z-index:8}
-  #lwGrip:hover,#lwGrip.on{background:linear-gradient(90deg,transparent 3px,var(--acc) 3px,var(--acc) 5px,transparent 5px)}
+  #panel .fx-expand .lbl{color:var(--muted);font-size:11.5px;width:40px}
   #objPanel{position:relative;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
   #objHead{display:flex;align-items:center;gap:4px;padding:8px 6px 7px 10px;border-bottom:1px solid var(--line);font-weight:600;min-height:38px}
   #objHead .ldot{width:9px;height:9px;border-radius:50%;background:var(--lc);flex:none;margin-right:3px}
   #objHead .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  #objHead .cnt{color:var(--muted);font-weight:400;font-size:11px;margin-right:2px}
+  #objHead .cnt{color:var(--muted);font-weight:400;font-size:11.5px;margin-right:2px}
   #objHead .ic{background:none;border:0;color:var(--muted);width:22px;height:22px;border-radius:4px;display:grid;place-items:center;cursor:pointer;padding:0;flex:none}
   #objHead .ic:hover{background:var(--panel3);color:var(--text)}
   #objHead .ic svg{width:14px;height:14px}
@@ -396,7 +461,7 @@
   #objList .drop-above{box-shadow:inset 0 2px 0 var(--acc)}
   #objList .drop-below{box-shadow:inset 0 -2px 0 var(--acc)}
   #objList .layer .lname{font-size:12px}
-  .lchip .cnt{color:var(--muted);font-size:10.5px;margin:0 3px 0 1px}
+  .lchip .cnt{color:var(--muted);font-size:11.5px;margin:0 3px 0 1px}
   .ib.on{background:var(--acc);border-color:var(--acc);color:#fff}
   .vec-box{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
   .vec-box .btn.mini{flex:none}
@@ -414,7 +479,7 @@
   .font-item.hot,.font-item:focus{background:var(--panel3);outline:none}
   .font-item.on{color:var(--acc)}
   .case-row .ib{flex:1;font-weight:600;font-size:11.5px}
-  .txt-hint{color:var(--muted);font-size:10.5px;margin:-2px 0 5px}
+  .txt-hint{color:var(--muted);font-size:11.5px;margin:-2px 0 5px}
   .txt-hint:empty{display:none}
   div.text-edit{white-space:pre-wrap;overflow:auto;max-height:220px;width:240px;line-height:1.3;cursor:text}
   #gridPop{position:fixed;z-index:40;width:220px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 14px 34px rgba(0,0,0,.5);
@@ -424,7 +489,7 @@
   #gridPop .gp-row{display:flex;align-items:center;gap:6px;font-size:12px}
   #gridPop .gp-row span:first-child{flex:1}
   #gridPop .gp-row input[type=number]{width:58px;height:24px}
-  #gridPop .mut{color:var(--muted);font-size:11px}
+  #gridPop .mut{color:var(--muted);font-size:11.5px}
   #gridPop .gp-row input[type=range]{flex:0 0 96px;width:96px}
   #gridPop .gp-row select{height:24px;width:96px}
   #gridPop .gp-row .mut:last-child{width:30px;text-align:right}
@@ -452,10 +517,10 @@
   .gmid{position:absolute;bottom:100%;width:8px;height:8px;margin:0 0 3px -4px;background:var(--panel3);border:1.5px solid var(--text);transform:rotate(45deg);cursor:ew-resize;box-shadow:0 0 0 1px #0007}
   .gmid:hover,.gmid.drag{background:var(--acc);border-color:#fff}
   .gp-presets{display:flex;gap:4px}
-  .gp-presets button{flex:1;height:24px;border-radius:5px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer;font:inherit;font-size:11px;padding:0}
+  .gp-presets button{flex:1;height:24px;border-radius:5px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer;font:inherit;font-size:11.5px;padding:0}
   .gp-presets button:hover{background:var(--panel3)}
   .gp-presets button.on{background:var(--acc);border-color:var(--acc);color:#fff}
-  .gp-note{color:var(--muted);font-size:10.5px}
+  .gp-note{color:var(--muted);font-size:11.5px}
   #canvasPop{position:fixed;z-index:40;width:250px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 14px 34px rgba(0,0,0,.5);
     padding:10px 12px;display:flex;flex-direction:column;gap:8px}
   #canvasPop .gp-title{font-weight:650;font-size:12px}
@@ -463,20 +528,22 @@
   #canvasPop .gp-row{display:flex;align-items:center;gap:6px;font-size:12px}
   #canvasPop .gp-row span:first-child{flex:1}
   #canvasPop .gp-row input[type=number]{width:70px;height:24px}
-  #canvasPop .mut{color:var(--muted);font-size:11px}
+  #canvasPop .mut{color:var(--muted);font-size:11.5px}
   .cv-rot{width:auto!important;padding:0 8px;height:24px;font-size:11.5px}
   #gridPop .gp-title{display:flex;align-items:center;justify-content:space-between}
-  .gp-reset{background:none;border:1px solid var(--line);color:var(--muted);border-radius:5px;height:22px;padding:0 8px;cursor:pointer;font:inherit;font-size:11px}
+  .gp-reset{background:none;border:1px solid var(--line);color:var(--muted);border-radius:5px;height:22px;padding:0 8px;cursor:pointer;font:inherit;font-size:11.5px}
   .gp-reset:hover{color:var(--text);background:var(--panel3)}
-  #gridPop .gp-auto{font-size:11px;color:var(--muted)}
+  #gridPop .gp-auto{font-size:11.5px;color:var(--muted)}
   #gridPop input:disabled{opacity:.5}
-  #objList .layer .caret{width:16px;height:16px;flex:none}
+  #objList .layer .caret{width:14px;height:16px;flex:none}
   #objList .layer .caret svg{width:9px;height:9px;transition:transform .15s}
   #objList .layer .caret.open svg{transform:rotate(90deg)}
-  #objList .layer .caret-sp{width:16px;flex:none}
+  #objList .layer .caret-sp{width:14px;flex:none}
+  #objList .layer > .ic{order:5}
+  #objList .layer > .ic.caret{order:0}
   #objList .layer .thumb.folder{background:var(--panel3);color:var(--muted)}
   #objList .layer .thumb.folder svg{width:16px;height:16px}
-  #objList .layer .cnt{color:var(--muted);font-size:10.5px}
+  #objList .layer .cnt{color:var(--muted);font-size:11.5px}
   #objList .drop-into{background:var(--acc-soft)!important;border-color:var(--acc)!important}
   kbd{font:10px ui-monospace,Menlo,monospace;background:var(--panel3);border-radius:3px;padding:1px 4px;color:var(--text)}
 
@@ -520,7 +587,7 @@
   #ctxMenu button{background:none;border:0;color:var(--text);text-align:left;padding:5px 9px;border-radius:5px;cursor:pointer;font:inherit;display:flex;gap:16px;align-items:center;white-space:nowrap}
   #ctxMenu button:hover:not(:disabled){background:var(--acc);color:#fff}
   #ctxMenu button:disabled{opacity:.35;cursor:default}
-  #ctxMenu button kbd{margin-left:auto;color:var(--muted);font:inherit;font-size:11px}
+  #ctxMenu button kbd{margin-left:auto;color:var(--muted);font:inherit;font-size:11.5px}
   #ctxMenu button:hover:not(:disabled) kbd{color:#dfe6ff}
   #ctxMenu .sep{height:1px;background:var(--line);margin:4px 2px}
   .btn.on{color:var(--text)}
@@ -541,39 +608,40 @@
     <div class="sep"></div>
     <div id="docTabs"></div>
     <div class="spacer"></div>
-    <button class="btn icon" id="bZoomOut" title="Zoom out (⌘−)">−</button>
-    <span id="zoomLabel">100%</span>
-    <button class="btn icon" id="bZoomIn" title="Zoom in (⌘+)">+</button>
-    <button class="btn" id="bFit" title="Fit artboard (⌘0)">Fit</button>
-    <div class="sep"></div>
     <span id="cloudStat" class="local"></span>
     <button class="btn icon" id="bLeft" title="Show / hide objects panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
     <button class="btn icon" id="bPanel" title="Show / hide panel (Tab)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
   </header>
-  <div id="lyrBar">
-    <div id="lyrChips"></div>
-    <button class="btn icon" id="bAddLayer" title="New layer (⇧N)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button>
-    <div class="spacer"></div>
-    <div class="lyr-opts">
+
+
+  <aside id="objPanel">
+    <div id="lyrSec">
+      <div class="lp-head"><span>Layers</span><button class="lp-ic" id="bAddLayer" title="New layer (⇧N)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button><button class="lp-ic" id="bLyrOpts" title="Layer options: opacity, blend, duplicate, delete"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button></div>
+      <div id="lyrOptsRow" hidden><div class="lyr-opts">
       <span class="mut">Opacity</span><input type="range" id="lyrOpacity" min="0" max="100" title="Layer opacity"><span id="lyrOpVal" class="val">100%</span>
       <select id="lyrBlend" title="Layer blend mode">
           <option value="normal">Normal</option><option value="multiply">Multiply</option><option value="screen">Screen</option><option value="overlay">Overlay</option><option value="soft-light">Soft light</option><option value="hard-light">Hard light</option><option value="darken">Darken</option><option value="lighten">Lighten</option><option value="color-dodge">Color dodge</option><option value="color-burn">Color burn</option><option value="difference">Difference</option><option value="exclusion">Exclusion</option><option value="hue">Hue</option><option value="saturation">Saturation</option><option value="color">Color</option><option value="luminosity">Luminosity</option>
       </select>
+    </div><div class="lyr-acts"><button class="lp-ic" id="bDupLayer" title="Duplicate layer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button><button class="lp-ic" id="bDelLayer" title="Delete layer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div></div>
+      <div id="lyrChips"></div>
     </div>
-    <button class="btn icon" id="bDupLayer" title="Duplicate layer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button>
-    <button class="btn icon" id="bDelLayer" title="Delete layer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
-  </div>
-
-
-  <aside id="objPanel">
-    <div id="lwGrip" title="Drag to make the left bar wider or narrower (double-click: reset)"></div>
+    <div id="rzLyr" title="Drag to resize the layer list (double-click: reset)"></div>
     <div id="objHead"></div>
     <div id="objList"></div>
   </aside>
+  <div class="sbz" id="rzL" title="Drag to resize the left bar (double-click: reset)"></div>
+  <div class="sbz" id="rzR" title="Drag to resize the right bar (double-click: reset)"></div>
 
   <main id="stage">
     <div id="guideBanner" hidden><span>Guide mode</span><button class="btn mini primary" id="guideDone">Done (Esc)</button></div>
     <canvas id="canvas"></canvas>
+    <div id="zoomPill">
+    <button class="zp-b" id="bZoomOut" title="Zoom out (⌘−)">−</button>
+    <span id="zoomLabel">100%</span>
+    <button class="zp-b" id="bZoomIn" title="Zoom in (⌘+)">+</button>
+    <button class="zp-b txt" id="bFit" title="Fit artboard (⌘0)">Fit</button>
+      <span class="zp-sep"></span><button id="wheelMode" class="zp-b txt" title="What scrolling does on the canvas: move it around, or zoom. Pinch, Ctrl/⌘ + scroll and the + / − keys always zoom; Space-drag always moves"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v3"/></svg><b>Move</b></button>
+    </div>
     <nav id="tools">
     <button class="tool" data-tool="select" title="Selection (V)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3l14 8-6 1.6L10 19z"/></svg></button>
     <button class="tool" data-tool="direct" title="Direct Selection — edit points (A)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 3l14 8-6 1.6L10 19z"/></svg></button>
@@ -736,7 +804,7 @@
           <button class="btn mini primary" id="vecGo" title="Turn the image into vector shapes">Vectorize</button></div>
         <div class="row"><label class="lbl" title="More detail = more points">Detail</label><input type="range" id="vecDetail" min="100" max="1200" step="50"><span id="vecDetailV" class="val"></span></div>
         <div class="row"><label class="lbl" title="Curve smoothing">Smooth</label><input type="range" id="vecSmooth" min="0" max="4" step="0.25"><span id="vecSmoothV" class="val"></span></div>
-        <label class="chk" style="font-size:11px"><input type="checkbox" id="vecNoWhite">Skip white background</label>
+        <label class="chk" style="font-size:11.5px"><input type="checkbox" id="vecNoWhite">Skip white background</label>
       </div>
     </section>
 
@@ -758,7 +826,7 @@
         <button class="btn mini" id="ptClean" title="Remove points that sit on top of each other, and points the shape doesn't need (the outline stays within the distance on the right)">Clean up points</button>
         <label class="field" style="width:74px" title="How far the outline may move when a point is removed, and how close two points must be to merge"><span>±</span><input type="number" id="ptCleanTol" value="1" min="0.05" step="0.5"></label>
       </div>
-      <div class="hint" style="margin-top:6px;font-size:11px;opacity:.7">Q / W: grab the left / right curve handle of the picked point</div>
+      <div class="hint" style="margin-top:6px;font-size:11.5px;opacity:.7">Q / W: grab the left / right curve handle of the picked point</div>
     </section>
     <section id="xfSec">
       <h3>Transform</h3>
@@ -835,7 +903,6 @@
   <footer>
     <span>Zoom <b id="stZoom">100%</b></span>
     <span>X <b id="stX">0</b> Y <b id="stY">0</b></span>
-    <button id="wheelMode" title="What scrolling does on the canvas: move it around, or zoom in and out. Pinch, Ctrl/⌘ + scroll and the + / − keys always zoom; Space-drag always moves">Scroll: <b>Move</b></button>
   </footer>
 </div>
 <div id="objPop" hidden></div>
@@ -1063,7 +1130,7 @@ const allObjects = () => layers().flatMap(l => l.children);
 function layerOf(item) { const t = topLevel(item); return t ? t.parent : null; }
 const layerUsable = L => !!L && L.visible && !L.locked;
 const selectable = i => i.visible && !i.locked && layerUsable(i.parent) && !(MIRROR.on && isMirrorTwin(i));
-const colorOf = item => (layerOf(item) && layerOf(item).data.color) || ACC;
+const colorOf = () => ACC;   // selection outlines are always the one accent colour
 function makeLayer(name) {
   const g = new Group({ insert: false });
   g.name = name || nameFor('Layer');
@@ -3880,7 +3947,11 @@ let dragInfo = null;   // { kind: 'layer' | 'obj', item }
 let popLayer = null;   // layer whose object list is open
 function clearDropMarks() { $$('.drop-above, .drop-below, .drop-into, .drop-left, .drop-right').forEach(el => el.classList.remove('drop-above', 'drop-below', 'drop-into', 'drop-left', 'drop-right')); }
 function dropZone(ev, row) { const r = row.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2 ? 'above' : 'below'; }
-function dropSide(ev, el) { const r = el.getBoundingClientRect(); return ev.clientX < r.left + r.width / 2 ? 'left' : 'right'; }
+function dropSide(ev, el) {   // 'left' = higher in the stack; the layer list runs top to bottom
+  const r = el.getBoundingClientRect();
+  if (el.closest && el.closest('#lyrChips')) return ev.clientY < r.top + r.height / 2 ? 'left' : 'right';
+  return ev.clientX < r.left + r.width / 2 ? 'left' : 'right';
+}
 
 function inlineRename(el, item) {
   const inp = document.createElement('input'); inp.type = 'text'; inp.value = item.name || '';
@@ -4099,8 +4170,7 @@ function renderObjPop() {
   head.innerHTML = '';
   head.style.setProperty('--lc', L.data.color);
   const dot = document.createElement('span'); dot.className = 'ldot';
-  const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = L.name; nm.title = 'Double-click to rename';
-  nm.ondblclick = () => inlineRename(nm, L);
+  const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = 'Objects'; nm.title = 'Objects on ' + L.name;
   const cnt = document.createElement('span'); cnt.className = 'cnt'; cnt.textContent = L.children.length;
   head.append(dot, nm, cnt);
   head.append(iconBtn('', 'Group the selected objects (⌘G)', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10v6M9 13h6" stroke-linecap="round"/></svg>', () => {
@@ -4374,6 +4444,7 @@ $('#bbAll').onclick = () => builderBulk('all');
 $('#bbNone').onclick = () => builderBulk('none');
 $('#bbInvert').onclick = () => builderBulk('invert');
 $('#bAddLayer').onclick = addLayer;
+$('#bLyrOpts').onclick = () => { const r = $('#lyrOptsRow'); r.hidden = !r.hidden; $('#bLyrOpts').classList.toggle('on', !r.hidden); };
 $('#bDupLayer').onclick = () => duplicateLayer();
 $('#bDelLayer').onclick = () => deleteLayer();
 $('#bGroup').onclick = group; $('#bUngroup').onclick = ungroup; $('#bDup').onclick = duplicate; $('#bDel').onclick = deleteSel;
@@ -4516,7 +4587,7 @@ function importSVGText(text, fname) {
   } catch (e) { console.error(e); toast('Could not read that SVG'); }
 }
 // ---------- Project files: everything needed to pick the work back up on any device ----------
-// A .vectra file is JSON: the full document (layers, effects, animation, 3D, sound clips, canvas size; placed images
+// A .vectra file is JSON: the full document (layers, effects, canvas size; placed images
 // are already inside it) plus the video and sound files that otherwise live only in this browser's IndexedDB.
 const blobToDataURL = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
 async function saveProject() {
@@ -8266,7 +8337,7 @@ async function setExpTab(f) {
       EXP.url = URL.createObjectURL(b); EXP.blob = b;
       expCv.hidden = true; expImg.hidden = false; expImg.src = EXP.url;
       expImg.style.width = $('#expStage').classList.contains('actual') ? ART_W + 'px' : '';
-      $('#expInfo').textContent = `SVG · ${ART_W} × ${ART_H} · ${fmtSize(b.size)} · shapes stay vector; effects and 3D scenes are saved as pictures inside it`;
+      $('#expInfo').textContent = `SVG · ${ART_W} × ${ART_H} · ${fmtSize(b.size)} · shapes stay vector; effects are saved as pictures inside it`;
     }
     if (tok === EXP.token) $('#expDl').disabled = false;
   } catch (e) { console.error(e); $('#expInfo').textContent = 'Could not make the preview'; }
@@ -8414,7 +8485,46 @@ refresh();
 window.vectra = { get EXP() { return EXP; }, paper, artLayer, get selection() { return selection; }, set selection(v) { selection = v; refresh(); }, pathfinder, buildSVG, renderFx, EFFECTS, withDefaults, get crop() { return cropState; }, CLOUD, cloudFlush, MIRROR, drawOverlay };
 setCloudState('local');
 cloudInit(loaded).catch(e => { console.warn('cloud', e); setCloudState('error', e && e.code); });
+// ---- resizable side bars and layer list ----
+(() => {
+  const app = $('#app'), lyr = $('#lyrSec');
+  const LIM = { lw: [170, 460, 210], pw: [220, 480, 236] };
+  const load = k => { try { return +localStorage.getItem('vectra-' + k) || 0; } catch (e) { return 0; } };
+  const save = (k, v) => { try { localStorage.setItem('vectra-' + k, String(v)); } catch (e) {} };
+  const setW = (k, v) => { const [a, b] = LIM[k]; v = Math.round(Math.max(a, Math.min(b, Math.min(v, innerWidth * .4)))); app.style.setProperty('--' + k, v + 'px'); return v; };
+  const setH = v => { const max = Math.max(80, $('#objPanel').clientHeight - 120); v = Math.round(Math.max(60, Math.min(max, v))); lyr.style.maxHeight = 'none'; lyr.style.height = v + 'px'; return v; };
+  ['lw', 'pw'].forEach(k => { const v = load(k); if (v) setW(k, v); });
+  const lh = load('lh'); if (lh) setH(lh);
+  function drag(el, onMove, onEnd, vert) {
+    el.addEventListener('pointerdown', e => {
+      if (e.button) return;
+      e.preventDefault(); el.setPointerCapture(e.pointerId);
+      el.classList.add('on'); document.body.classList.add('rzing'); if (vert) document.body.classList.add('v');
+      const x0 = e.clientX, y0 = e.clientY; let last;
+      const mv = ev => { last = onMove(ev.clientX - x0, ev.clientY - y0, ev); };
+      const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
+        el.classList.remove('on'); document.body.classList.remove('rzing', 'v'); if (last != null) onEnd(last); };
+      el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+      onMove.start && onMove.start();
+    });
+  }
+  const side = (id, k, sign) => {
+    const el = $(id); let w0;
+    const mv = (dx) => setW(k, w0 + sign * dx);
+    mv.start = () => { w0 = parseFloat(getComputedStyle(app).getPropertyValue('--' + k)) || LIM[k][2]; };
+    drag(el, mv, v => save(k, v));
+    el.addEventListener('dblclick', () => { setW(k, LIM[k][2]); save(k, 0); });
+  };
+  side('#rzL', 'lw', 1); side('#rzR', 'pw', -1);
+  const rl = $('#rzLyr'); let h0;
+  const mvh = (dx, dy) => setH(h0 + dy);
+  mvh.start = () => { h0 = lyr.getBoundingClientRect().height; };
+  drag(rl, mvh, v => save('lh', v), true);
+  rl.addEventListener('dblclick', () => { lyr.style.height = ''; lyr.style.maxHeight = ''; save('lh', 0); });
+  addEventListener('resize', () => { ['lw', 'pw'].forEach(k => { const v = load(k); if (v) setW(k, v); }); });
 })();
+})();
+
 </script>
 </body>
 </html>
