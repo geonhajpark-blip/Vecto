@@ -1130,6 +1130,18 @@ paper.settings.handleSize = 10;
 // Points, curve handles and picked outlines are drawn red or blue – whichever stands out more against what is under
 // each one (blue on white, yellow or orange; red on blue or dark areas). A small copy of the finished picture is read
 // once per frame to decide.
+// Outlines thinner than one screen pixel (like the default 0.5 px) are drawn on screen as a full-strength one-pixel line
+// instead of a faint, half-transparent smear. Only the editor's canvas: files and exports keep the real width.
+{
+  const origSetStyles = paper.Item.prototype._setStyles;
+  paper.Item.prototype._setStyles = function (ctx, param, viewMatrix) {
+    origSetStyles.call(this, ctx, param, viewMatrix);
+    if (ctx.lineWidth > 0 && this._style.hasStroke() && ctx.canvas === paper.view.element) {
+      const t = ctx.getTransform(), sc = Math.sqrt(Math.abs(t.a * t.d - t.b * t.c)) || 1;
+      if (ctx.lineWidth * sc < 1) ctx.lineWidth = 1 / sc;
+    }
+  };
+}
 {
   const origProjDraw = paper.Project.prototype.draw;
   const RED = [235, 38, 50], BLUE = [37, 99, 255], RED_S = 'rgb(235,38,50)', BLUE_S = 'rgb(37,99,255)';
