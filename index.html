@@ -8257,6 +8257,8 @@ $('#bGrid').onclick = () => {
   const m = $('#gridPop');
   m.hidden = !m.hidden;
   $('#bGrid').classList.toggle('open', !m.hidden);
+  // the grid button turns the grid itself on and off; the settings come along with it
+  setGrid({ show: !m.hidden });
   if (m.hidden) return;
   if ($('#app').classList.contains('nopanel')) setPanel(true);
   requestAnimationFrame(() => $('#gridPop').scrollIntoView({ block: 'nearest' }));
