@@ -691,6 +691,8 @@
   *,*::before,*::after{border-radius:0!important}
   html,body,button,input,select,textarea,kbd,.hex,#toast,#ctxMenu button,#dockMenu button{font-family:"Times New Roman",Times,serif!important}
   html,body{font-size:13.5px}
+  #fontPop .font-item{font-family:var(--ff)!important}
+  #fontPop .font-add{font-style:italic;color:var(--acc);border-top:1px solid var(--line)}
   input[type=range]::-webkit-slider-thumb{border-radius:0!important}
   input[type=range]::-webkit-slider-runnable-track{border-radius:0!important}
   input[type=range]::-moz-range-thumb{border-radius:0!important}
@@ -1046,6 +1048,7 @@
   <input type="file" id="placeInput" accept="image/*" multiple hidden>
 </div>
 <div id="fontPop" hidden></div>
+<input type="file" id="fontFileIn" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2" multiple hidden>
 <div id="canvasPop" hidden>
   <div class="gp-title">Canvas</div>
   <select id="cvPreset" title="Preset sizes"></select>
@@ -7757,12 +7760,16 @@ function openFontPop() {
   for (const [n, v] of FONTS) {
     const b = document.createElement('button');
     b.className = 'font-item' + (v === current ? ' on' : '');
-    b.textContent = n; b.style.fontFamily = v; b.dataset.v = v;
+    b.textContent = n; b.style.fontFamily = v; b.style.setProperty('--ff', v); b.dataset.v = v;
     b.onmouseenter = () => previewFont(v);
     b.onfocus = () => previewFont(v);
     b.onclick = () => closeFontPop(v);
     pop.append(b);
   }
+  const add = document.createElement('button');
+  add.className = 'font-item font-add'; add.textContent = '+ Add a font file (.ttf, .otf, .woff)…'; add.dataset.v = '';
+  add.onclick = () => { closeFontPop(null); $('#fontFileIn').click(); };
+  pop.append(add);
   const r = $('#txtFont').getBoundingClientRect();
   pop.hidden = false;
   pop.style.left = Math.max(8, Math.min(window.innerWidth - pop.offsetWidth - 8, r.right - pop.offsetWidth)) + 'px';
@@ -8757,6 +8764,36 @@ function placeRef() {
 $('#refDock').addEventListener('pointerdown', e => e.stopPropagation());
 $('#refDock').onclick = e => { e.stopPropagation(); openDockMenu(e.currentTarget, refDock, 'Floating on the canvas', k => { refDock = k; saveDock('vectra-refdock', k); placeRef(); }); };
 placeRef();
+// ---- your own fonts: .ttf / .otf / .woff / .woff2 files, kept in this browser ----
+async function addFontData(name, data, quiet) {
+  const fam = 'U-' + name.replace(/[^\w\- ]+/g, '').trim();
+  const face = new FontFace(fam, data);
+  await face.load(); document.fonts.add(face);
+  const v = `"${fam}", sans-serif`;
+  if (!FONTS.some(f => f[1] === v)) FONTS.push([name, v]);
+  if (typeof refreshTextMetrics === 'function') refreshTextMetrics();
+  return v;
+}
+$('#fontFileIn').onchange = async e => {
+  const files = [...e.target.files]; e.target.value = '';
+  let saved = []; try { saved = (await refKV('fonts')) || []; } catch (err) {}
+  let last = null, n = 0;
+  for (const f of files) {
+    const name = f.name.replace(/\.(ttf|otf|woff2?)$/i, '');
+    try {
+      const data = await f.arrayBuffer();
+      last = await addFontData(name, data); n++;
+      saved = saved.filter(x => x.name !== name).concat([{ name, data }]);
+    } catch (err) { toast(`“${f.name}” couldn’t be read as a font`); }
+  }
+  if (!n) return;
+  try { await refKV('fonts', saved); } catch (err) { toast('Font added, but it couldn’t be kept for next time'); }
+  if (last && (selTexts().length || textEdit)) applyTextStyle({ font: last });
+  else if (last) TXT.font = last;
+  updateTextPanel();
+  toast(n === 1 ? `Font added: ${files[0].name.replace(/\.[^.]+$/, '')} – it’s at the bottom of the font list` : `${n} fonts added to the font list`);
+};
+refKV('fonts').then(list => (list || []).forEach(x => addFontData(x.name, x.data, true).catch(() => {}))).catch(() => {});
 // ---- resizable side bars and layer list ----
 (() => {
   const app = $('#app'), lyr = $('#lyrSec');
