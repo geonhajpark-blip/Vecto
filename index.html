@@ -26,6 +26,9 @@
   #app > #objPanel{grid-row:2;grid-column:1}
   #app > #stage{grid-row:2;grid-column:2}
   #app > #panel{grid-row:2;grid-column:3}
+  #fxSec:not(.adv) #fxDistRow:not(:has(input:checked)),#fxSec:not(.adv) #fxKoRow:not(:has(input:checked)){display:none}
+  #fxSec h3 #fxMore{width:20px;height:18px;margin:-2px -4px -2px 4px}
+  #fxSec.adv #fxMore{background:var(--panel3);color:var(--text)}
   #app > footer{display:none}
   .sbz{grid-row:2;grid-column:2;z-index:30;width:9px;cursor:col-resize;position:relative}
   .sbz::after{content:"";position:absolute;top:0;bottom:0;left:3px;width:3px;border-radius:2px;background:transparent;transition:background .12s}
@@ -112,11 +115,11 @@
   #bLyrOpts.on{background:var(--panel3);color:var(--text)}
   #lyrOptsRow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:2px 4px 8px 6px}
   #lyrOptsRow[hidden]{display:none}
-  #lyrOptsRow .lyr-opts{display:flex;align-items:center;gap:6px;flex:1 1 100%;margin:0}
+  #lyrOptsRow .lyr-opts{display:contents}
   #lyrOptsRow .lyr-opts .mut{display:none}
-  #lyrOptsRow .lyr-opts input[type=range]{flex:1;min-width:0}
+  #lyrOptsRow .lyr-opts input[type=range]{flex:1 1 calc(100% - 60px);min-width:0}
   #lyrOptsRow .lyr-opts .val{width:34px;color:var(--muted);font-size:11.5px}
-  #lyrOptsRow .lyr-opts select{flex:1;height:26px;min-width:0}
+  #lyrOptsRow .lyr-opts select{flex:1 1 0;height:26px;min-width:0}
   #lyrOptsRow .lyr-acts{display:flex;gap:2px;margin-left:auto}
   #lyrChips{display:flex;flex-direction:column;gap:1px;overflow-y:auto;min-height:0;scrollbar-width:thin}
   #lyrChips .lchip{height:30px;padding:0 4px 0 10px;border:0;border-radius:7px;background:none;gap:2px}
@@ -356,9 +359,9 @@
   #panel h3{margin:0 0 6px;cursor:pointer}
   #panel section.folded > :not(h3){display:none!important}
   #panel section.folded h3{margin:0}
-  #panel h3 small{max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+  #panel h3 small{margin-left:auto;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
   #panel .row{gap:5px;margin-bottom:5px}
-  #panel .row label.lbl{width:36px;flex:none;font-size:11.5px}
+  #panel .row label.lbl{width:44px;flex:none;font-size:11.5px}
   #panel input[type=number],#panel input[type=text],#panel select{height:24px;padding:0 5px}
   #panel input[type=color]{width:26px;height:24px;flex:none}
   #panel .field{height:24px;padding-left:5px}
@@ -760,7 +763,7 @@
     </section>
 
     <section id="fxSec">
-      <h3>Effects <small id="fxTargetName"></small></h3>
+      <h3>Effects <small id="fxTargetName"></small><button class="lp-ic" id="fxMore" title="More: invisible distorter, knockout"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button></h3>
       <div class="seg sm" id="fxTargetSeg" hidden><button data-fxt="object">Object</button><button data-fxt="layer">Layer</button></div>
       <div class="row"><select id="fxAdd"><option value="">+ Add effect</option></select>
         <button class="ib" id="fxDraw" style="width:26px;flex:none" title="Draw an invisible distorter: its effects apply to everything above it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8" stroke-dasharray="3 2.5"/></svg></button></div>
@@ -1082,7 +1085,9 @@ artLayer.activate();
 let didFit = false;
 new ResizeObserver(() => {
   const r = stage.getBoundingClientRect();
+  const c = view.center;   // keep the artwork where it was when the side bars are resized
   view.viewSize = new paper.Size(Math.max(1, r.width), Math.max(1, r.height));
+  if (didFit) view.center = c;
   if (!didFit && r.width > 50) { didFit = true; fit(); }
   drawOverlay();
 }).observe(stage);
@@ -8485,6 +8490,8 @@ refresh();
 window.vectra = { get EXP() { return EXP; }, paper, artLayer, get selection() { return selection; }, set selection(v) { selection = v; refresh(); }, pathfinder, buildSVG, renderFx, EFFECTS, withDefaults, get crop() { return cropState; }, CLOUD, cloudFlush, MIRROR, drawOverlay };
 setCloudState('local');
 cloudInit(loaded).catch(e => { console.warn('cloud', e); setCloudState('error', e && e.code); });
+$('#fxMore').onclick = () => { const f = $('#fxSec'); f.classList.toggle('adv'); try { localStorage.setItem('vectra-fxadv', f.classList.contains('adv') ? '1' : ''); } catch (e) {} };
+try { if (localStorage.getItem('vectra-fxadv')) $('#fxSec').classList.add('adv'); } catch (e) {}
 // ---- resizable side bars and layer list ----
 (() => {
   const app = $('#app'), lyr = $('#lyrSec');
