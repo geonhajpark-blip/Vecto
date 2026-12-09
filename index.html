@@ -514,9 +514,10 @@
   .txt-hint{color:var(--muted);font-size:11.5px;margin:-2px 0 5px}
   .txt-hint:empty{display:none}
   div.text-edit{white-space:pre-wrap;overflow:auto;max-height:220px;width:240px;line-height:1.3;cursor:text}
-  #gridPop{position:fixed;z-index:40;width:220px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 14px 34px rgba(0,0,0,.5);
+  #gridPop{position:fixed;z-index:40;width:250px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 14px 34px rgba(0,0,0,.5);
     padding:10px 12px;display:flex;flex-direction:column;gap:8px}
   #gridPop .gp-title{font-weight:650;font-size:12px}
+  #gridPop .btn{white-space:nowrap;padding:0 6px;min-width:0}
   #gridPop .chk{font-size:12px;color:var(--text)}
   #gridPop .gp-row{display:flex;align-items:center;gap:6px;font-size:12px}
   #gridPop .gp-row span:first-child{flex:1}
@@ -7789,8 +7790,7 @@ function updateCanvasUI() {
     const m = $('#canvasPop'), r = $('#bCanvas').getBoundingClientRect();
     m.hidden = !m.hidden;
     updateCanvasUI();
-    m.style.left = Math.min(window.innerWidth - m.offsetWidth - 8, r.left) + 'px';
-    m.style.top = (r.bottom + 6) + 'px';
+    placeAboveDock(m);
   };
   document.addEventListener('pointerdown', e => {
     if (!$('#canvasPop').hidden && !e.target.closest('#canvasPop, #bCanvas')) $('#canvasPop').hidden = true;
@@ -7941,11 +7941,17 @@ function setGrid(patch) {
   GRID.goldTurn = ((Math.round(+GRID.goldTurn || 0) % 4) + 4) % 4;
   saveGrid(); drawGrid(); syncGridUI();
 }
+// pop-ups opened from the bottom toolbar sit just above it, lined up with the "More" button
+function placeAboveDock(m) {
+  if (m.hidden) return;
+  const d = $('#tools').getBoundingClientRect(), f = ($('#tgMore .tg-face') || $('#tools')).getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(window.innerWidth - m.offsetWidth - 8, f.left + f.width / 2 - m.offsetWidth / 2)) + 'px';
+  m.style.top = Math.max(54, d.top - m.offsetHeight - 10) + 'px';
+}
 $('#bGrid').onclick = () => {
   const m = $('#gridPop'), r = $('#bGrid').getBoundingClientRect();
   m.hidden = !m.hidden;
-  m.style.left = Math.min(window.innerWidth - m.offsetWidth - 8, r.left) + 'px';
-  m.style.top = (r.bottom + 6) + 'px';
+  placeAboveDock(m);
 };
 document.addEventListener('pointerdown', e => {
   if (!$('#gridPop').hidden && !e.target.closest('#gridPop, #bGrid')) $('#gridPop').hidden = true;
