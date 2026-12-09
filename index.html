@@ -713,6 +713,11 @@
   header .btn:hover:not(:disabled){background-color:var(--ctl)}
   .field input,.field select{background:transparent}
   .btn.primary,.btn.primary:hover:not(:disabled),.seg button.on,#maskSec .btn.on{background-color:var(--acc)}
+  /* grid settings live at the top of the right side bar (opened with the grid button) */
+  #panel > #gridPop{position:static;width:auto;box-shadow:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 12px 13px;z-index:auto;background:transparent}
+  #panel > #gridPop[hidden]{display:none}
+  #gridPop .gp-tb{display:flex;align-items:center;gap:4px}
+  #bGrid.open:not(.active){background:var(--acc-soft)}
 </style>
 </head>
 <body>
@@ -846,6 +851,31 @@
       <div class="row"><label class="lbl" title="Steadies a shaky hand and gives smoother curves">Smooth</label><input type="range" id="pcSmooth" min="0" max="100" step="1"><span class="val" id="pcSmoothV"></span></div>
       <div class="row"><label class="chk" title="With a stylus, pressing harder draws thicker"><input type="checkbox" id="pcPressure">Stylus pressure</label></div>
     </section>
+    <div id="gridPop" hidden>
+      <div class="gp-title">Grid <span class="gp-tb"><button class="gp-reset" id="gridReset" title="Back to the defaults">Reset</button><button class="lp-ic" id="gridClose" title="Close the grid settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="13" height="13"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span></div>
+      <label class="chk"><input type="checkbox" id="gridShow">Show grid</label>
+      <label class="chk"><input type="checkbox" id="gridSnap">Snap to grid</label>
+      <div class="gp-row"><span>Columns</span><input type="number" id="gridCols" min="1" max="48" step="1"></div>
+      <div class="gp-row"><span>Rows</span><label class="chk gp-auto"><input type="checkbox" id="gridAuto">Auto</label><input type="number" id="gridRows" min="1" max="48" step="1"></div>
+      <div class="gp-row"><span>Gutter</span><input type="number" id="gridGutter" min="0" max="200" step="1"><span class="mut">px</span></div>
+      <div class="gp-row"><span>Margin</span><input type="number" id="gridMargin" min="0" max="300" step="1"><span class="mut">px</span></div>
+      <label class="chk"><input type="checkbox" id="gridThirds">Rule of thirds</label>
+      <label class="chk" title="Golden ratio (1 : 1.618) overlay you can size, move, turn and flip"><input type="checkbox" id="gridGolden">Golden ratio</label>
+      <div id="goldOpts" hidden>
+        <div class="gp-row"><span>Show</span><select id="goldStyle"><option value="spiral">Spiral</option><option value="grid">Phi grid</option><option value="both">Both</option></select></div>
+        <div class="gp-row"><span>Size</span><input type="range" id="goldSize" min="10" max="100" step="1"><span class="mut" id="goldSizeV"></span></div>
+        <div class="gp-row"><span>Left / right</span><input type="range" id="goldX" min="0" max="100" step="0.5"><span class="mut" id="goldXV"></span></div>
+        <div class="gp-row"><span>Up / down</span><input type="range" id="goldY" min="0" max="100" step="0.5"><span class="mut" id="goldYV"></span></div>
+        <div class="gp-presets"><button id="goldTurn" title="Turn the spiral 90°">⟳ Turn</button><button id="goldFlip" title="Mirror the spiral">⇋ Flip</button><button id="goldCenter" title="Full size, centred on the canvas">Fit</button></div>
+        <label class="chk" title="Stretch the golden lines to the whole canvas instead of keeping the 1 : 1.618 shape"><input type="checkbox" id="goldStretch">Stretch to canvas</label>
+      </div>
+      <label class="chk" title="Draw the grid behind your artwork instead of on top"><input type="checkbox" id="gridBehind">Behind artwork</label>
+      <div class="gp-title" style="margin-top:2px">Guides</div>
+      <div class="gp-presets"><button id="gdCircle" title="Circle inside the margins">○ Circle</button><button id="gdDiag" title="Corner-to-corner lines">╳ Diagonals</button><button id="gdCross" title="Center lines">┼ Center</button></div>
+      <button class="btn mini" id="gridDrawOn" style="justify-content:center" title="Draw, select and move guides (everything else is locked until you press Done)">✎ Draw / edit guides</button>
+      <div class="gp-presets"><button id="gdMake" title="Turn the selected shapes into guides">Make guide</button><button id="gdRelease" title="Turn selected guides back into shapes">Release</button><button id="gdClear" title="Delete all guides">Clear</button></div>
+      <div class="gp-note" id="gridInfo"></div>
+    </div>
     <div id="dockR"></div>
     <div id="panelHint">Select something to see more options here</div>
     <section id="appSec">
@@ -1074,31 +1104,6 @@
   <div class="seg sm" id="cvOrient" style="margin:0"><button data-o="portrait" title="Taller than wide">Portrait</button><button data-o="landscape" title="Wider than tall">Landscape</button></div>
   <div class="gp-row"><span>Rotate page</span><button class="ib cv-rot" id="cvRotL" title="Rotate 90° left (with the artwork)">⟲ 90°</button><button class="ib cv-rot" id="cvRotR" title="Rotate 90° right (with the artwork)">⟳ 90°</button></div>
   <div class="gp-note" id="cvInfo"></div>
-</div>
-<div id="gridPop" hidden>
-  <div class="gp-title">Grid <button class="gp-reset" id="gridReset" title="Back to the defaults">Reset</button></div>
-  <label class="chk"><input type="checkbox" id="gridShow">Show grid</label>
-  <label class="chk"><input type="checkbox" id="gridSnap">Snap to grid</label>
-  <div class="gp-row"><span>Columns</span><input type="number" id="gridCols" min="1" max="48" step="1"></div>
-  <div class="gp-row"><span>Rows</span><label class="chk gp-auto"><input type="checkbox" id="gridAuto">Auto</label><input type="number" id="gridRows" min="1" max="48" step="1"></div>
-  <div class="gp-row"><span>Gutter</span><input type="number" id="gridGutter" min="0" max="200" step="1"><span class="mut">px</span></div>
-  <div class="gp-row"><span>Margin</span><input type="number" id="gridMargin" min="0" max="300" step="1"><span class="mut">px</span></div>
-  <label class="chk"><input type="checkbox" id="gridThirds">Rule of thirds</label>
-  <label class="chk" title="Golden ratio (1 : 1.618) overlay you can size, move, turn and flip"><input type="checkbox" id="gridGolden">Golden ratio</label>
-  <div id="goldOpts" hidden>
-    <div class="gp-row"><span>Show</span><select id="goldStyle"><option value="spiral">Spiral</option><option value="grid">Phi grid</option><option value="both">Both</option></select></div>
-    <div class="gp-row"><span>Size</span><input type="range" id="goldSize" min="10" max="100" step="1"><span class="mut" id="goldSizeV"></span></div>
-    <div class="gp-row"><span>Left / right</span><input type="range" id="goldX" min="0" max="100" step="0.5"><span class="mut" id="goldXV"></span></div>
-    <div class="gp-row"><span>Up / down</span><input type="range" id="goldY" min="0" max="100" step="0.5"><span class="mut" id="goldYV"></span></div>
-    <div class="gp-presets"><button id="goldTurn" title="Turn the spiral 90°">⟳ Turn</button><button id="goldFlip" title="Mirror the spiral">⇋ Flip</button><button id="goldCenter" title="Full size, centred on the canvas">Fit</button></div>
-    <label class="chk" title="Stretch the golden lines to the whole canvas instead of keeping the 1 : 1.618 shape"><input type="checkbox" id="goldStretch">Stretch to canvas</label>
-  </div>
-  <label class="chk" title="Draw the grid behind your artwork instead of on top"><input type="checkbox" id="gridBehind">Behind artwork</label>
-  <div class="gp-title" style="margin-top:2px">Guides</div>
-  <div class="gp-presets"><button id="gdCircle" title="Circle inside the margins">○ Circle</button><button id="gdDiag" title="Corner-to-corner lines">╳ Diagonals</button><button id="gdCross" title="Center lines">┼ Center</button></div>
-  <button class="btn mini" id="gridDrawOn" style="justify-content:center" title="Draw, select and move guides (everything else is locked until you press Done)">✎ Draw / edit guides</button>
-  <div class="gp-presets"><button id="gdMake" title="Turn the selected shapes into guides">Make guide</button><button id="gdRelease" title="Turn selected guides back into shapes">Release</button><button id="gdClear" title="Delete all guides">Clear</button></div>
-  <div class="gp-note" id="gridInfo"></div>
 </div>
 <div id="toast"></div>
 
@@ -4654,9 +4659,12 @@ $('#bNew').onclick = () => newDoc();
 // ---------- Import / export ----------
 function buildSVG() {
   project.deselectAll();
-  // swap effect objects for their rendered pixels while exporting
-  const areas = computeEffects(2, artboard.bounds, 2.4e7);
+  // swap effect objects for their rendered pixels while exporting; everything below is undone in
+  // `finally`, so a failure can never leave a frozen copy of an effect behind in the drawing
   const temp = [], hidden = [];
+  let inner;
+  try {
+  const areas = computeEffects(2, artboard.bounds, 2.4e7);
   for (const E of allObjects()) {
     if (E.__fxOut && E.__fxOut.canvas) {
       const r = new paper.Raster({ insert: false }); r.image = E.__fxOut.canvas; r.bounds = E.__fxOut.rect;
@@ -4675,10 +4683,9 @@ function buildSVG() {
     hidden.push([L, L.visible]); L.visible = false;
   }
   const top = layers().filter(l => l.visible).pop() || artLayer;
-  for (const a of areas) { const r = new paper.Raster({ insert: false }); r.image = a.canvas; r.bounds = a.rect; top.addChild(r); temp.push(r); }
-  let inner;
-  try { inner = artLayer.exportSVG({ asString: true }); }
-  finally { temp.forEach(r => r.remove()); hidden.forEach(([E, v]) => E.visible = v); scheduleFx(); }
+  for (const a of areas) { const r = new paper.Raster({ insert: false }); r.image = a.canvas; r.bounds = a.rect; r.data.fxBake = true; top.addChild(r); temp.push(r); }
+  inner = artLayer.exportSVG({ asString: true });
+  } finally { temp.forEach(r => r.remove()); hidden.forEach(([E, v]) => E.visible = v); scheduleFx(); }
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${ART_W}" height="${ART_H}" viewBox="0 0 ${ART_W} ${ART_H}">${inner}</svg>`;
 }
 const inClaude = () => !!(window.claude && typeof window.claude.use === 'function');
@@ -4734,6 +4741,13 @@ function openVectraSVG(text, fname) {
     }
   };
   unbake(art);
+  // pictures of distorter areas sit at the top of the top layer; drop them so the live distorter
+  // takes over again (older files have no fxBake tag: then any untagged flat picture overlapping a distorter)
+  const dists = art.getItems({ match: i => isDistorter(i) });
+  for (const r of art.getItems({ class: paper.Raster })) {
+    if (r.data && r.data.fxBake) { r.remove(); continue; }
+    if (dists.length && flat(r) && !r.nextSibling && dists.some(d => d.bounds.intersects(r.bounds))) r.remove();
+  }
   const lyrs = art.children.filter(c => c.data && c.data.isLayer);
   if (!lyrs.length) return false;
   tabForOpen(fname || 'artwork.svg');
@@ -8199,17 +8213,14 @@ function placeAboveDock(m) {
   m.style.top = Math.max(54, d.top - m.offsetHeight - 10) + 'px';
 }
 $('#bGrid').onclick = () => {
-  const m = $('#gridPop'), r = $('#bGrid').getBoundingClientRect();
+  const m = $('#gridPop');
   m.hidden = !m.hidden;
+  $('#bGrid').classList.toggle('open', !m.hidden);
   if (m.hidden) return;
-  // open right above the grid button in the toolbar
-  const d = $('#tools').getBoundingClientRect();
-  m.style.left = Math.max(8, Math.min(window.innerWidth - m.offsetWidth - 8, r.left + r.width / 2 - m.offsetWidth / 2)) + 'px';
-  m.style.top = Math.max(54, d.top - m.offsetHeight - 10) + 'px';
+  if ($('#app').classList.contains('nopanel')) setPanel(true);
+  $('#panel').scrollTop = 0;
 };
-document.addEventListener('pointerdown', e => {
-  if (!$('#gridPop').hidden && !e.target.closest('#gridPop, #bGrid')) $('#gridPop').hidden = true;
-}, true);
+$('#gridClose').onclick = () => { $('#gridPop').hidden = true; $('#bGrid').classList.remove('open'); };
 $('#gridShow').onchange = e => setGrid({ show: e.target.checked });
 $('#gridSnap').onchange = e => setGrid({ snap: e.target.checked });
 $('#gridThirds').onchange = e => setGrid({ thirds: e.target.checked });
@@ -8223,7 +8234,7 @@ $('#goldFlip').onclick = () => setGrid({ goldFlip: !GRID.goldFlip });
 $('#goldCenter').onclick = () => setGrid({ goldSize: 100, goldX: 50, goldY: 50, goldStretch: false });
 $('#goldStretch').onchange = e => setGrid({ goldStretch: e.target.checked });
 $('#gridBehind').onchange = e => setGrid({ front: !e.target.checked });
-$('#gridDrawOn').onclick = () => { $('#gridPop').hidden = true; setGuideMode(!GRID.drawOn); };
+$('#gridDrawOn').onclick = () => { $('#gridPop').hidden = true; $('#bGrid').classList.remove('open'); setGuideMode(!GRID.drawOn); };
 $('#guideDone').onclick = () => setGuideMode(false);
 $('#gdCircle').onclick = () => addGuide('circle');
 $('#gdDiag').onclick = () => addGuide('diag');
@@ -8783,7 +8794,7 @@ setTool('select');
 fit();
 refresh();
 // expose for debugging
-window.vectra = { vectorizeImage, VEC, get EXP() { return EXP; }, paper, artLayer, get selection() { return selection; }, set selection(v) { selection = v; refresh(); }, pathfinder, buildSVG, renderFx, EFFECTS, withDefaults, get crop() { return cropState; }, CLOUD, cloudFlush, MIRROR, drawOverlay };
+window.vectra = { vectorizeImage, VEC, openVectraSVG, get EXP() { return EXP; }, paper, artLayer, get selection() { return selection; }, set selection(v) { selection = v; refresh(); }, pathfinder, buildSVG, renderFx, EFFECTS, withDefaults, get crop() { return cropState; }, CLOUD, cloudFlush, MIRROR, drawOverlay };
 setCloudState('local');
 cloudInit(loaded).catch(e => { console.warn('cloud', e); setCloudState('error', e && e.code); });
 $('#fxMore').onclick = () => { const f = $('#fxSec'); f.classList.toggle('adv'); try { localStorage.setItem('vectra-fxadv', f.classList.contains('adv') ? '1' : ''); } catch (e) {} };
