@@ -913,7 +913,7 @@
           <option value="0">B&amp;W</option><option value="2">2 colors</option><option value="3">3 colors</option><option value="4">4 colors</option>
           <option value="6">6 colors</option><option value="8">8 colors</option><option value="12">12 colors</option><option value="16">16 colors</option></select>
           <button class="btn mini primary" id="vecGo" title="Turn the image into vector shapes">Vectorize</button></div>
-        <div class="row"><label class="lbl" title="More detail = more points">Detail</label><input type="range" id="vecDetail" min="100" max="1200" step="50"><span id="vecDetailV" class="val"></span></div>
+        <div class="row"><label class="lbl" title="More detail = more points">Detail</label><input type="range" id="vecDetail" min="100" max="2000" step="50"><span id="vecDetailV" class="val"></span></div>
         <div class="row"><label class="lbl" title="Curve smoothing">Smooth</label><input type="range" id="vecSmooth" min="0" max="4" step="0.25"><span id="vecSmoothV" class="val"></span></div>
         <label class="chk" style="font-size:11.5px"><input type="checkbox" id="vecNoWhite">Skip white background</label>
       </div>
@@ -5901,8 +5901,7 @@ function traceMask(mask, W, H, toPoint, minArea, tol) {
   for (const pts of loops) {
     const p = new Path({ segments: pts, closed: true, insert: false });
     if (Math.abs(p.area) < minArea) continue;
-    if (tol > 0) p.simplify(tol);
-    paths.push(p);
+    paths.push(tol > 0 ? fitLoop(pts, tol) : p);
   }
   if (!paths.length) return null;
   if (paths.length === 1) return paths[0];
@@ -5910,6 +5909,67 @@ function traceMask(mask, W, H, toPoint, minArea, tol) {
   cp.addChildren(paths);
   cp.fillRule = 'evenodd';
   return cp;
+}
+// Fit smooth curves to a traced pixel outline WITHOUT rounding off its corners:
+// find the sharp corners first, then fit each stretch between two corners on its own,
+// so straight edges stay straight and corners stay crisp (plain simplify() rounds everything).
+function fitLoop(pts, tol) {
+  const n = pts.length;
+  if (n < 12) return new Path({ segments: pts, closed: true, insert: false });
+  const at = i => pts[((i % n) + n) % n];
+  const turn = (i, w) => { // turning angle at i, measured over w points each side
+    const a = at(i).subtract(at(i - w)), b = at(i + w).subtract(at(i));
+    if (a.isZero() || b.isZero()) return 0;
+    return Math.abs(a.getDirectedAngle(b));
+  };
+  const W = Math.max(3, Math.min(6, Math.round(n / 24)));
+  const big = new Float32Array(n), small = new Float32Array(n);
+  for (let i = 0; i < n; i++) { big[i] = turn(i, W); small[i] = turn(i, 2); }
+  const cs = [];
+  for (let i = 0; i < n; i++) {
+    // a real corner turns sharply even over a short span; a gentle curve only turns over a long one
+    if (big[i] < 38 || small[i] < big[i] * 0.45) continue;
+    let peak = true;
+    for (let d = -W; d <= W && peak; d++) if (d && (big[(i + d + n) % n] > big[i] || (big[(i + d + n) % n] === big[i] && d < 0))) peak = false;
+    if (peak) cs.push(i);
+  }
+  // even out the pixel staircase ([1,2,1] passes), or the curve fit follows the steps and wobbles
+  let sm = pts;
+  for (let k = 0; k < 3; k++) sm = sm.map((q, i) => { const p0 = sm[(i - 1 + n) % n], p2 = sm[(i + 1) % n]; return new Point((p0.x + 2 * q.x + p2.x) / 4, (p0.y + 2 * q.y + p2.y) / 4); });
+  const smAt = i => sm[((i % n) + n) % n];
+  // break points: real corners (sharp), else three smooth joins; each stretch between breaks is fitted
+  // as an open curve (paper's closed-path fit leaves a flat spot where the loop closes)
+  let br;
+  if (cs.length) br = cs.map(i => {
+    const L = new paper.Line(at(i - W), at(i - 1)), R = new paper.Line(at(i + 1), at(i + W));
+    const x = L.intersect(R, true); // where the two edges meet: the pixel outline cuts corners off
+    return { i, p: x && x.getDistance(at(i)) < 3 ? x : at(i), sharp: true };
+  });
+  else br = [0, Math.round(n / 3), Math.round(2 * n / 3)].map(i => ({ i, p: smAt(i), sharp: false }));
+  const out = [];
+  for (let c = 0; c < br.length; c++) {
+    const A = br[c], B = br[(c + 1) % br.length], end = c + 1 < br.length ? B.i : B.i + n;
+    const pad = A.sharp ? 3 : 1, padB = B.sharp ? 3 : 1, run = [A.p];
+    for (let i = A.i + pad; i <= end - padB; i++) run.push(smAt(i));
+    run.push(B.p);
+    let segs;
+    if (run.length > 3) { const p = new Path({ segments: run, insert: false }); p.simplify(tol * 0.4); segs = p.segments; }
+    else segs = run.map(q => new paper.Segment(q));
+    if (out.length) out[out.length - 1].handleOut = segs[0].handleOut.clone();
+    else out.push(new paper.Segment(segs[0].point, null, segs[0].handleOut));
+    for (let k = 1; k < segs.length; k++) out.push(new paper.Segment(segs[k].point, segs[k].handleIn, segs[k].handleOut));
+  }
+  const last = out.pop(); out[0].handleIn = last.handleIn.clone();
+  // smooth joins: line the two handles up so the curve passes through without a kink
+  let si = 0;
+  for (const sg of out) {
+    if (si < br.length && !br[si].sharp && sg.point.equals(br[si].p)) {
+      const hi = sg.handleIn, ho = sg.handleOut;
+      if (!hi.isZero() && !ho.isZero()) { const dir = ho.normalize().subtract(hi.normalize()).normalize(); sg.handleIn = dir.multiply(-hi.length); sg.handleOut = dir.multiply(ho.length); }
+      si++;
+    } else if (si < br.length && br[si].sharp && sg.point.equals(br[si].p)) si++;
+  }
+  return new Path({ segments: out, closed: true, insert: false });
 }
 function traceAlpha(canvas, R, s) {
   const img = pixels(canvas), W = img.width, H = img.height, d = img.data, mask = new Uint8Array(W * H);
@@ -7222,7 +7282,7 @@ function blur1(a, W, H, r) {
 }
 
 // ---------- Image trace (vectorize) ----------
-const VEC = { mode: 4, detail: 400, smooth: 1, noWhite: true };
+const VEC = { mode: 4, detail: 800, smooth: 1, noWhite: true };
 function kmeans(S, k, iters) {
   const n = S.length / 3, C = new Float32Array(k * 3);
   let rnd = 12345;
@@ -7283,12 +7343,40 @@ function vectorizeImage(r) {
     const opaque = [];
     for (let i = 0; i < N; i++) if (d[i * 4 + 3] >= 128) opaque.push(i);
     if (!opaque.length) return null;
-    const step = Math.max(1, Math.floor(opaque.length / 20000)), S = new Float32Array(Math.ceil(opaque.length / step) * 3);
+    // learn the colours from "flat" pixels only: anti-aliased edge pixels are blends of two colours,
+    // and letting them vote makes muddy in-between colours (dull fills, grey halos around shapes)
+    const flatPx = i => {
+      const x = i % W, y = (i / W) | 0, o = i * 4;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+        const q = (yy * W + xx) * 4;
+        if (Math.abs(d[o] - d[q]) + Math.abs(d[o + 1] - d[q + 1]) + Math.abs(d[o + 2] - d[q + 2]) > 36) return false;
+      }
+      return true;
+    };
+    let pool = opaque.filter(flatPx);
+    if (pool.length < opaque.length * 0.15) pool = opaque;
+    const step = Math.max(1, Math.floor(pool.length / 30000)), S = new Float32Array(Math.ceil(pool.length / step) * 3);
     let j = 0;
-    for (let q = 0; q < opaque.length; q += step, j++) { const i = opaque[q] * 4; S[j * 3] = d[i]; S[j * 3 + 1] = d[i + 1]; S[j * 3 + 2] = d[i + 2]; }
+    for (let q = 0; q < pool.length; q += step, j++) { const i = pool[q] * 4; S[j * 3] = d[i]; S[j * 3 + 1] = d[i + 1]; S[j * 3 + 2] = d[i + 2]; }
     const kk = Math.max(1, Math.min(VEC.mode, j));
-    const C = kmeans(S.subarray(0, j * 3), kk, 8);
-    for (const i of opaque) labels[i] = nearestColor(C, kk, d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
+    const C = kmeans(S.subarray(0, j * 3), kk, 12);
+    // flat pixels take their nearest colour; edge pixels may only take a colour that a flat
+    // neighbour has, so a grey anti-aliased edge between black and white never turns green
+    const flat = new Uint8Array(N);
+    for (const i of opaque) if (flatPx(i)) { flat[i] = 1; labels[i] = nearestColor(C, kk, d[i * 4], d[i * 4 + 1], d[i * 4 + 2]); }
+    for (const i of opaque) {
+      if (flat[i]) continue;
+      const x = i % W, y = (i / W) | 0, o = i * 4;
+      let best = -1, bd = Infinity;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+        const q = yy * W + xx; if (!flat[q]) continue;
+        const c = labels[q], dr = d[o] - C[c * 3], dg = d[o + 1] - C[c * 3 + 1], db = d[o + 2] - C[c * 3 + 2], dd = dr * dr + dg * dg + db * db;
+        if (dd < bd) { bd = dd; best = c; }
+      }
+      labels[i] = best >= 0 ? best : nearestColor(C, kk, d[o], d[o + 1], d[o + 2]);
+    }
     palette = Array.from({ length: kk }, (_, ci) => [C[ci * 3], C[ci * 3 + 1], C[ci * 3 + 2]]);
   }
   const lum = palette.map(p => 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]);
@@ -8680,7 +8768,7 @@ setTool('select');
 fit();
 refresh();
 // expose for debugging
-window.vectra = { get EXP() { return EXP; }, paper, artLayer, get selection() { return selection; }, set selection(v) { selection = v; refresh(); }, pathfinder, buildSVG, renderFx, EFFECTS, withDefaults, get crop() { return cropState; }, CLOUD, cloudFlush, MIRROR, drawOverlay };
+window.vectra = { vectorizeImage, VEC, get EXP() { return EXP; }, paper, artLayer, get selection() { return selection; }, set selection(v) { selection = v; refresh(); }, pathfinder, buildSVG, renderFx, EFFECTS, withDefaults, get crop() { return cropState; }, CLOUD, cloudFlush, MIRROR, drawOverlay };
 setCloudState('local');
 cloudInit(loaded).catch(e => { console.warn('cloud', e); setCloudState('error', e && e.code); });
 $('#fxMore').onclick = () => { const f = $('#fxSec'); f.classList.toggle('adv'); try { localStorage.setItem('vectra-fxadv', f.classList.contains('adv') ? '1' : ''); } catch (e) {} };
