@@ -4485,7 +4485,7 @@ $$('#panel section > h3').forEach(h => h.addEventListener('click', e => {
 $$('#panel section').forEach(s => { try { if (localStorage.getItem('vectra-fold-' + s.id)) s.classList.add('folded'); } catch (e) {} });
 
 // ---------- Panel inputs ----------
-function applyToSelection(fn) { selection.forEach(fn); drawOverlay(); }
+function applyToSelection(fn) { selection.forEach(fn); drawOverlay(); scheduleFx(); }   // effects redraw live too
 function setFill(hex, live) {
   state.fill = hex; state.fillNone = false;
   if (textEdit) { applyEditorStyle({ color: hex }); syncColorInputs(); return; }
@@ -5011,7 +5011,12 @@ function paintOut(ctx, out, item, alpha = 1) {
   ctx.restore();
 }
 let hideEdges = false, overPanel = false;
-const edgesHidden = () => hideEdges || overPanel;
+// while a colour picker is open the selection outline steps aside, so you see the real fill / stroke change live
+let colorPicking = false;
+const edgesHidden = () => hideEdges || overPanel || colorPicking;
+document.addEventListener('click', e => { if (e.target.matches && e.target.matches('input[type=color]')) { colorPicking = true; drawOverlay(); } }, true);
+for (const ev of ['change', 'blur']) document.addEventListener(ev, e => { if (colorPicking && e.target.matches && e.target.matches('input[type=color]')) { colorPicking = false; drawOverlay(); } }, true);
+document.addEventListener('pointerdown', e => { if (colorPicking && !(e.target.matches && e.target.matches('input[type=color]'))) { colorPicking = false; drawOverlay(); } }, true);
 function drawPass(item, ctx, param, psm, alpha) {
   const out = item.__fxOut;
   if (capture) {
