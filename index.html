@@ -298,7 +298,7 @@
   #fxBody input[type=color]{flex:none}
   #fxBody .btn.icon{flex:none;height:26px;width:26px}
   .lyr .lcolor.tex{background:repeating-linear-gradient(45deg,var(--muted) 0 1.5px,transparent 1.5px 3.5px);box-shadow:0 0 0 1px var(--muted)}
-  #refWin{position:absolute;top:12px;right:12px;width:300px;height:300px;min-width:270px;min-height:160px;overflow:visible;
+  #refWin{position:absolute;top:58px;right:12px;width:300px;height:300px;min-width:270px;min-height:160px;overflow:visible;
     background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.4);display:flex;flex-direction:column;z-index:6}
   #refWin[hidden]{display:none}
   #refWin.full{position:fixed;inset:0!important;width:auto!important;height:auto!important;z-index:45;border:0;border-radius:0}
@@ -4055,7 +4055,7 @@ function layerChip(L) {
     }),
     Object.assign(document.createElement('span'), { className: 'cnt', textContent: L.children.length, title: 'Objects on this layer' })
   );
-  chip.onclick = () => setActiveLayer(L);
+  chip.onclick = () => { if (L === activeLyr && fxTargetMode === 'layer' && !openEffect) return; setActiveLayer(L); };   // no re-render on a repeat click, so double-click-to-rename lands
   chip.ondragstart = ev => { dragInfo = { kind: 'layer', item: L }; ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', 'layer'); };
   chip.ondragover = ev => {
     if (!dragInfo || dragInfo.item === L) return;
@@ -4108,6 +4108,7 @@ function objectRow(it, depth = 0) {
   const lock = iconBtn(it.locked ? 'on' : '', it.locked ? 'Unlock' : 'Lock', it.locked ? LOCK : UNLOCK, () => { it.locked = !it.locked; if (it.locked) selection = selection.filter(s => s !== it); commit(); });
   row.onclick = ev => {
     if (rowPaint.justEnded) return;
+    if (!ev.shiftKey && !ev.metaKey && activeLyr === L && state.tool === 'select' && fxTargetMode === 'object' && selection.length === 1 && selection[0] === it) return;   // nothing changes: keep the row, so double-click-to-rename lands
     activeLyr = L;
     if (!it.visible || it.locked || !layerUsable(L)) { updateLayers(); return; }
     if (state.tool !== 'select') setTool('select');
@@ -8553,6 +8554,17 @@ function applyTheme(t) {
 }
 { let t = 'dark'; try { t = localStorage.getItem('vectra-theme') || 'dark'; } catch (e) {} applyTheme(t); }
 $('#bTheme').onclick = () => { const t = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'; try { localStorage.setItem('vectra-theme', t); } catch (e) {} applyTheme(t); };
+// double-click to rename: delegated, because the first click re-renders the row
+$('#lyrChips').addEventListener('dblclick', e => {
+  const chip = e.target.closest('.lchip'); if (!chip || e.target.closest('button')) return;
+  const L = layers().find(l => String(l.id) === chip.dataset.id), nm = chip.querySelector('.lname');
+  if (L && nm && !nm.querySelector('input')) { e.stopPropagation(); inlineRename(nm, L); }
+});
+$('#objList').addEventListener('dblclick', e => {
+  const row = e.target.closest('.layer'); if (!row || !row._item || e.target.closest('button')) return;
+  const nm = row.querySelector('.lname');
+  if (nm && !nm.querySelector('input')) { e.stopPropagation(); inlineRename(nm, row._item); }
+});
 // ---- resizable side bars and layer list ----
 (() => {
   const app = $('#app'), lyr = $('#lyrSec');
