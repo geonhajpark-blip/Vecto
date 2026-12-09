@@ -15,19 +15,18 @@
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
     font:12px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
-  #app{--tlh:180px;--lw:210px;display:grid;grid-template-columns:var(--lw) 1fr 196px;grid-template-rows:46px 42px 36px minmax(0,1fr) 0 28px;height:100vh}
+  #app{--lw:210px;--pw:236px;display:grid;grid-template-columns:var(--lw) 1fr var(--pw);grid-template-rows:46px 36px minmax(0,1fr) 28px;height:100vh}
   #app.nopanel{grid-template-columns:var(--lw) 1fr 0}
-  #app.noleft{grid-template-columns:0 1fr 196px}
+  #app.noleft{grid-template-columns:0 1fr var(--pw)}
   #app.noleft.nopanel{grid-template-columns:0 1fr 0}
   #app.nopanel #panel{display:none}
   #app.noleft #objPanel{display:none}
   #app > header{grid-row:1;grid-column:1/-1}
-  #app > #tools{grid-row:2;grid-column:1/-1}
-  #app > #lyrBar{grid-row:3;grid-column:1/-1}
-  #app > #objPanel{grid-row:4;grid-column:1}
-  #app > #stage{grid-row:4;grid-column:2}
-  #app > #panel{grid-row:4;grid-column:3}
-  #app > footer{grid-row:6;grid-column:1/-1}
+  #app > #lyrBar{grid-row:2;grid-column:1/-1}
+  #app > #objPanel{grid-row:3;grid-column:1}
+  #app > #stage{grid-row:3;grid-column:2}
+  #app > #panel{grid-row:3;grid-column:3}
+  #app > footer{grid-row:4;grid-column:1/-1}
 
   /* top bar */
   header{grid-column:1/-1;display:flex;align-items:center;gap:6px;padding:0 10px;background:var(--panel);border-bottom:1px solid var(--line)}
@@ -55,13 +54,23 @@
   #zoomLabel{min-width:52px;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums}
 
   /* tools */
-  #tools{background:var(--panel);border-bottom:1px solid var(--line);display:flex;flex-direction:row;align-items:center;padding:0 8px;gap:2px;overflow-x:auto;scrollbar-width:none}
+  #tools{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:6;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:2px;
+    padding:5px;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.38);width:max-content;max-width:calc(100% - 24px)}
+  #strokeWidthV{white-space:nowrap}
+  .tgroup{position:relative;display:flex}
+  .tg-list{display:none;position:absolute;bottom:calc(100% + 12px);left:50%;transform:translateX(-50%);gap:2px;padding:5px;background:var(--panel);
+    border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.38);z-index:7}
+  .tgroup.open .tg-list{display:flex}
+  .tg-list.col{flex-direction:column;align-items:stretch;min-width:190px}
+  .tg-list.col .tool{width:auto;display:flex;justify-content:flex-start;gap:10px;padding:0 10px;font:inherit;font-size:12.5px;white-space:nowrap}
+  .tg-face::after{content:"";position:absolute;right:4px;bottom:4px;border:3px solid transparent;border-right-color:currentColor;border-bottom-color:currentColor;opacity:.55}
+  .tg-face.more::after{display:none}
   .tool{width:34px;height:34px;flex:none;border-radius:8px;border:0;background:transparent;color:var(--text);display:grid;place-items:center;cursor:pointer;position:relative}
   .tool:hover{background:var(--panel2)}
   .tool.active{background:var(--acc);color:#fff}
   .tool svg{width:18px;height:18px}
-  .tools-sep{width:1px;height:22px;background:var(--line);margin:0 6px;flex:none}
-  .fs-widget{position:relative;width:34px;height:32px;margin-left:auto;flex:none}
+  .tools-sep{width:1px;height:22px;background:var(--line);margin:0 4px;flex:none}
+  .fs-widget{position:relative;width:34px;height:32px;margin-left:4px;flex:none}
   .fs-widget .sw{position:absolute;width:21px;height:21px;border-radius:4px;cursor:pointer;border:1px solid #000;box-shadow:0 0 0 1px #666}
   .fs-widget .fill{left:0;top:0;z-index:2}
   .fs-widget .stroke{right:0;bottom:0;background:transparent!important;border:6px solid var(--sc,#000);box-shadow:0 0 0 1px #666, inset 0 0 0 1px #666}
@@ -79,8 +88,10 @@
 
   /* right panel */
   #panel{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto}
-  section{border-bottom:1px solid var(--line);padding:11px 12px 12px}
-  h3{margin:0 0 9px;font-size:10.5px;text-transform:uppercase;letter-spacing:.9px;color:var(--muted);font-weight:650;display:flex;justify-content:space-between;align-items:center}
+  section{border-bottom:1px solid var(--line);padding:14px 14px 15px}
+  #panelHint{padding:12px 14px;color:var(--muted);font-size:11.5px;border-bottom:1px solid var(--line)}
+  #panelHint[hidden]{display:none}
+  h3{margin:0 0 10px;font-size:12px;letter-spacing:0;color:var(--text);font-weight:600;display:flex;justify-content:space-between;align-items:center}
   h3 small{text-transform:none;letter-spacing:0;font-weight:400}
   .row{display:flex;align-items:center;gap:8px;margin-bottom:7px}
   .row:last-child{margin-bottom:0}
@@ -158,7 +169,7 @@
   #wheelMode:hover{color:var(--text);border-color:var(--acc)}
   #hint{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-  #toast{position:fixed;left:50%;bottom:44px;transform:translateX(-50%) translateY(10px);background:#111216;border:1px solid var(--line);
+  #toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(10px);background:#111216;border:1px solid var(--line);
     padding:8px 14px;border-radius:8px;opacity:0;transition:.2s;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.4);font-size:12.5px}
   #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
   #builderBar,#mirrorBar{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:none;align-items:center;gap:8px;
@@ -166,7 +177,7 @@
     max-width:calc(100% - 20px);flex-wrap:wrap;justify-content:center;row-gap:6px;z-index:5}
   @media (max-width:1180px){ #builderBar .sep{display:none} #builderBar .title{display:none} }
   #builderBar.on,#mirrorBar.on{display:flex}
-  #mirrorBar{top:auto;bottom:12px}
+  #mirrorBar{top:auto;bottom:72px}
   #mirrorInfo{color:var(--muted)}
   #mirrorBar .title{font-weight:650;display:flex;align-items:center;gap:6px}
   #mirrorBar .title i{width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 3px var(--acc-soft)}
@@ -274,7 +285,7 @@
   #imgSec input[type=color]{flex:none}
   /* compact panel */
   #panel{scrollbar-width:thin}
-  #panel section{padding:8px 10px 9px}
+  #panel section{padding:12px 12px 13px}
   #panel h3{margin:0 0 6px;cursor:pointer}
   #panel section.folded > :not(h3){display:none!important}
   #panel section.folded h3{margin:0}
@@ -292,7 +303,7 @@
   .none-tg:has(input:checked){background:var(--danger);border-color:var(--danger);color:#fff}
   #panel .swatches{gap:3px;margin-top:2px}
   #panel .swatches button{width:14px;height:14px;border-radius:3px}
-  .field.w{flex:0 0 58px}
+  .field.w{flex:0 0 64px}
   .icon-grid{display:grid;gap:3px;margin-bottom:3px}
   .icon-grid:last-child{margin-bottom:0}
   .g5{grid-template-columns:repeat(5,1fr)} .g8{grid-template-columns:repeat(8,1fr)}
@@ -523,6 +534,7 @@
 <div id="app">
   <header>
     <div class="brand"><div class="logo"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20 L12 4 L20 20"/><circle cx="12" cy="4" r="1.5" fill="#fff"/></svg></div>Vectra</div>
+    <button class="btn" id="bFile" title="File: open, place, export"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>File</button>
     <div class="sep"></div>
     <button class="btn icon" id="bUndo" title="Undo (⌘Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
     <button class="btn icon" id="bRedo" title="Redo (⇧⌘Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
@@ -552,38 +564,6 @@
     <button class="btn icon" id="bDelLayer" title="Delete layer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
   </div>
 
-  <nav id="tools">
-    <button class="tool" data-tool="select" title="Selection (V)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3l14 8-6 1.6L10 19z"/></svg></button>
-    <button class="tool" data-tool="direct" title="Direct Selection — edit points (A)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 3l14 8-6 1.6L10 19z"/></svg></button>
-    <div class="tools-sep"></div>
-    <button class="tool" data-tool="pen" title="Pen (P)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3l6 9-6 9-6-9z"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 3v7"/></svg></button>
-    <button class="tool" data-tool="pencil" title="Pencil (N) — drag to draw freehand; pick the tip in the right panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 4.5l4 4L9 19l-5 1 1-5z"/><path d="M13.5 6.5l4 4"/></svg></button>
-    <button class="tool" data-tool="line" title="Line (\)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 19 19 5"/></svg></button>
-    <button class="tool" data-tool="scissors" title="Scissors (C) — click an outline to cut it there; cut twice and delete a part to keep just a curve"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg></button>
-    <button class="tool" data-tool="rect" title="Rectangle (M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="5" width="16" height="14" rx="1"/></svg></button>
-    <button class="tool" data-tool="ellipse" title="Ellipse (L)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="12" rx="8.5" ry="7"/></svg></button>
-    <button class="tool" data-tool="polygon" title="Polygon (Y)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.5l8 5.8-3 9.2H7l-3-9.2z"/></svg></button>
-    <button class="tool" data-tool="star" title="Star (K)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3l2.7 5.7 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3 1.2-6.2L3 9.5l6.3-.8z"/></svg></button>
-    <button class="tool" data-tool="text" title="Text (T)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg></button>
-    <div class="tools-sep"></div>
-    <button class="tool" id="bMirror" title="Mirror (⇧Y) — draw a line, and everything you draw is copied to the other side"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18" stroke-dasharray="2.2 2.2"/><path d="M9 7 4 17h5z"/><path d="M15 7l5 10h-5z" fill="currentColor" fill-opacity=".35"/></svg></button>
-    <button class="tool" data-tool="builder" title="Shape Builder — click the pieces you want to keep (⇧M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="10" r="6"/><circle cx="15" cy="10" r="6"/><path d="M12 5.2a6 6 0 0 1 0 9.6a6 6 0 0 1 0-9.6z" fill="currentColor" stroke="none"/><path d="M17 16l4 4m-2.5-5.5L21 17" stroke-linecap="round"/></svg></button>
-    <button class="tool" id="bUnite" title="Unite (⇧⌘U) — merge the selected shapes into one"><svg viewBox="0 0 22 22"><path d="M2 2H14V8H20V20H8V14H2Z" fill="currentColor"/></svg></button>
-    <button class="tool" id="bJoin" title="Join points (⌘J) — connect two end points picked with Direct Selection (A, Shift-click the second), or join the selected lines into one / close a line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 19c3 0 4-3 5.2-5.5M21 5c-3 0-4 3-5.2 5.5"/><path d="M8.2 13.5l7.6-3" stroke-dasharray="2 2"/><circle cx="8.2" cy="13.5" r="2" fill="currentColor"/><circle cx="15.8" cy="10.5" r="2" fill="currentColor"/></svg></button>
-    <button class="tool" data-tool="gradient" title="Gradient (G) — drag across a shape to set the direction"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><defs><linearGradient id="tgG" x1="0" x2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".05"/><stop offset="1" stop-color="currentColor"/></linearGradient></defs><rect x="3.5" y="5" width="17" height="14" rx="2" fill="url(#tgG)"/></svg></button>
-    <button class="tool" data-tool="eyedropper" title="Eyedropper (I) — Shift: stroke"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5l4 4M17 3.5a2.1 2.1 0 0 1 3 3L18 8.5l-3-3z"/><path d="M15.5 7.5 6 17l-2 3 3-2 9.5-9.5"/></svg></button>
-    <button class="tool" id="bRef" title="Reference images"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.8"/><path d="M21 16l-5-5-9 9"/></svg></button>
-    <button class="tool" data-tool="hand" title="Hand — pan (H, or hold Space)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4a1.5 1.5 0 0 1 3 0v7M14 11V5.5a1.5 1.5 0 0 1 3 0V12"/><path d="M17 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a7 7 0 0 1-5.6-2.8L4 15.5a1.6 1.6 0 0 1 2.4-2l1.6 1.5"/></svg></button>
-    <button class="tool" id="bGrid" title="Grid (⌘')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3.5" y="3.5" width="17" height="17" rx="1.5"/><path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17"/></svg></button>
-    <button class="tool" id="bCanvas" title="Canvas size"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="1"/><path d="M6 2.5v2M18 2.5v2M6 19.5v2M18 19.5v2M2.5 6h2M2.5 18h2M19.5 6h2M19.5 18h2"/></svg></button>
-    <div class="tools-sep"></div>
-    <button class="tool" id="bFile" title="File: open, place, export"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
-    <div class="fs-widget">
-      <div class="sw stroke" id="swStroke" title="Stroke color"></div>
-      <div class="sw fill" id="swFill" title="Fill color"></div>
-    </div>
-    <button class="swap" id="bSwap" title="Swap fill & stroke (⇧X)">⇄</button>
-  </nav>
 
   <aside id="objPanel">
     <div id="lwGrip" title="Drag to make the left bar wider or narrower (double-click: reset)"></div>
@@ -594,6 +574,28 @@
   <main id="stage">
     <div id="guideBanner" hidden><span>Guide mode</span><button class="btn mini primary" id="guideDone">Done (Esc)</button></div>
     <canvas id="canvas"></canvas>
+    <nav id="tools">
+    <button class="tool" data-tool="select" title="Selection (V)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3l14 8-6 1.6L10 19z"/></svg></button>
+    <button class="tool" data-tool="direct" title="Direct Selection — edit points (A)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 3l14 8-6 1.6L10 19z"/></svg></button>
+    <div class="tools-sep"></div>
+    <button class="tool" data-tool="pen" title="Pen (P)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3l6 9-6 9-6-9z"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 3v7"/></svg></button>
+    <button class="tool" data-tool="pencil" title="Pencil (N) — drag to draw freehand; pick the tip in the right panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 4.5l4 4L9 19l-5 1 1-5z"/><path d="M13.5 6.5l4 4"/></svg></button>
+    <button class="tool" data-tool="line" title="Line (\)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 19 19 5"/></svg></button>
+    <div class="tgroup" id="tgShapes"><div class="tg-list"><button class="tool" data-tool="rect" title="Rectangle (M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="5" width="16" height="14" rx="1"/></svg></button><button class="tool" data-tool="ellipse" title="Ellipse (L)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="12" rx="8.5" ry="7"/></svg></button><button class="tool" data-tool="polygon" title="Polygon (Y)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.5l8 5.8-3 9.2H7l-3-9.2z"/></svg></button><button class="tool" data-tool="star" title="Star (K)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3l2.7 5.7 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3 1.2-6.2L3 9.5l6.3-.8z"/></svg></button></div></div>
+    <button class="tool" data-tool="text" title="Text (T)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg></button>
+    <div class="tools-sep"></div>
+    <button class="tool" id="bMirror" title="Mirror (⇧Y) — draw a line, and everything you draw is copied to the other side"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18" stroke-dasharray="2.2 2.2"/><path d="M9 7 4 17h5z"/><path d="M15 7l5 10h-5z" fill="currentColor" fill-opacity=".35"/></svg></button>
+    <button class="tool" data-tool="builder" title="Shape Builder — click the pieces you want to keep (⇧M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="10" r="6"/><circle cx="15" cy="10" r="6"/><path d="M12 5.2a6 6 0 0 1 0 9.6a6 6 0 0 1 0-9.6z" fill="currentColor" stroke="none"/><path d="M17 16l4 4m-2.5-5.5L21 17" stroke-linecap="round"/></svg></button>
+    <button class="tool" id="bRef" title="Reference images"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.8"/><path d="M21 16l-5-5-9 9"/></svg></button>
+    <button class="tool" data-tool="hand" title="Hand — pan (H, or hold Space)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4a1.5 1.5 0 0 1 3 0v7M14 11V5.5a1.5 1.5 0 0 1 3 0V12"/><path d="M17 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a7 7 0 0 1-5.6-2.8L4 15.5a1.6 1.6 0 0 1 2.4-2l1.6 1.5"/></svg></button>
+    <div class="tgroup" id="tgMore"><div class="tg-list col"><button class="tool" data-tool="scissors" title="Scissors (C) — click an outline to cut it there; cut twice and delete a part to keep just a curve"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg><span>Scissors</span></button><button class="tool" id="bUnite" title="Unite (⇧⌘U) — merge the selected shapes into one"><svg viewBox="0 0 22 22"><path d="M2 2H14V8H20V20H8V14H2Z" fill="currentColor"/></svg><span>Unite shapes</span></button><button class="tool" id="bJoin" title="Join points (⌘J) — connect two end points picked with Direct Selection (A, Shift-click the second), or join the selected lines into one / close a line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 19c3 0 4-3 5.2-5.5M21 5c-3 0-4 3-5.2 5.5"/><path d="M8.2 13.5l7.6-3" stroke-dasharray="2 2"/><circle cx="8.2" cy="13.5" r="2" fill="currentColor"/><circle cx="15.8" cy="10.5" r="2" fill="currentColor"/></svg><span>Join points</span></button><button class="tool" data-tool="gradient" title="Gradient (G) — drag across a shape to set the direction"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><defs><linearGradient id="tgG" x1="0" x2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".05"/><stop offset="1" stop-color="currentColor"/></linearGradient></defs><rect x="3.5" y="5" width="17" height="14" rx="2" fill="url(#tgG)"/></svg><span>Gradient</span></button><button class="tool" data-tool="eyedropper" title="Eyedropper (I) — Shift: stroke"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5l4 4M17 3.5a2.1 2.1 0 0 1 3 3L18 8.5l-3-3z"/><path d="M15.5 7.5 6 17l-2 3 3-2 9.5-9.5"/></svg><span>Eyedropper</span></button><button class="tool" id="bGrid" title="Grid (⌘')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3.5" y="3.5" width="17" height="17" rx="1.5"/><path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17"/></svg><span>Grid</span></button><button class="tool" id="bCanvas" title="Canvas size"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="1"/><path d="M6 2.5v2M18 2.5v2M6 19.5v2M18 19.5v2M2.5 6h2M2.5 18h2M19.5 6h2M19.5 18h2"/></svg><span>Canvas size</span></button></div></div>
+    <div class="tools-sep"></div>
+    <div class="fs-widget">
+      <div class="sw stroke" id="swStroke" title="Stroke color"></div>
+      <div class="sw fill" id="swFill" title="Fill color"></div>
+    </div>
+    <button class="swap" id="bSwap" title="Swap fill & stroke (⇧X)">⇄</button>
+  </nav>
     <div id="dropHint">Drop to import</div>
     <div id="refWin" hidden>
       <div id="refHead">
@@ -654,6 +656,7 @@
       <div class="row"><label class="lbl" title="Steadies a shaky hand and gives smoother curves">Smooth</label><input type="range" id="pcSmooth" min="0" max="100" step="1"><span class="val" id="pcSmoothV"></span></div>
       <div class="row"><label class="chk" title="With a stylus, pressing harder draws thicker"><input type="checkbox" id="pcPressure">Stylus pressure</label></div>
     </section>
+    <div id="panelHint">Select something to see more options here</div>
     <section id="appSec">
       <h3>Appearance <small id="selInfo"></small></h3>
       <div class="row"><label class="lbl">Fill</label><input type="color" id="fillColor"><input type="text" class="hex" id="fillHex" maxlength="7"><label class="none-tg" title="No fill"><input type="checkbox" id="fillNone">∅</label></div>
@@ -861,7 +864,7 @@
   <button id="bSaveProj"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/></svg>Save project<kbd>⌘S</kbd></button>
   <hr>
   <button id="bOpen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Open SVG…</button>
-  <button id="bPlace"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.8"/><path d="M21 16l-5-5-9 9"/></svg>Place image / video…</button>
+  <button id="bPlace"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.8"/><path d="M21 16l-5-5-9 9"/></svg>Place image…</button>
   <hr>
   <button id="bExportPrev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Preview export…</button>
   <button id="bExportSvg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Export SVG</button>
@@ -1313,8 +1316,9 @@ function zoomStep() {
 function fit() {
   if (ZOOM_EASE.raf) { cancelAnimationFrame(ZOOM_EASE.raf); ZOOM_EASE.raf = 0; }
   const s = view.viewSize;
-  view.zoom = Math.max(0.05, Math.min((s.width - 80) / ART_W, (s.height - 80) / ART_H));
-  view.center = new Point(ART_W / 2, ART_H / 2);
+  const dock = 64;   // the tool dock floats over the bottom of the canvas
+  view.zoom = Math.max(0.05, Math.min((s.width - 80) / ART_W, (s.height - 80 - dock) / ART_H));
+  view.center = new Point(ART_W / 2, ART_H / 2 + dock / 2 / view.zoom);
   updateZoom(); drawOverlay();
 }
 function updateZoom() {
@@ -2098,6 +2102,7 @@ function setTool(t) {
   $('#pencilSec').hidden = t !== 'pencil';
   hover = null;
   $$('.tool[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === t));
+  if (typeof syncToolGroups === 'function') syncToolGroups();
   baseCursor();
   drawOverlay();
   updateTextPanel();
@@ -3801,6 +3806,16 @@ function moveSel(d) {
   }
   return blocked;
 }
+// Only show what applies: Pathfinder with 2+ shapes, Mask with 2+ objects (or a mask), Arrange with something
+// selected, Effects with something selected (or when the layer already has effects).
+function updateSectionVisibility() {
+  const n = selection.length;
+  $('#pfSec').hidden = selection.filter(isShapeForPathfinder).length < 2;
+  $('#maskSec').hidden = !(n >= 2 || selection.some(isMaskGroup));
+  $('#arrSec').hidden = !n;
+  $('#fxSec').hidden = !n && !(typeof effectsOf === 'function' && effectsOf(activeLayer()).length);
+  $('#panelHint').hidden = !!n || !['select', 'direct'].includes(state.tool);
+}
 function updateButtons() {
   $('#bUndo').disabled = hIndex <= 0;
   $('#bRedo').disabled = hIndex >= history.length - 1;
@@ -4129,7 +4144,7 @@ function refreshPanels() {
   if (key !== lastSelKey) { lastSelKey = key; if (selection.length) { fxTargetMode = 'object'; openEffect = null; } }
   if (selection.length) { const L = layerOf(selection[selection.length - 1]); if (L) activeLyr = L; }
   updateProps(); updateLayers(); updateButtons(); updateFxPanel(); updateImgPanel(); updateTextPanel();
-  if (commit.animReady) updateMaskPanel();
+  if (commit.animReady) { updateMaskPanel(); updateSectionVisibility(); }
   P.scrollTop = sc;
 }
 function refresh() { selection = selection.filter(i => i.parent && (GRID.drawOn ? isGuide(i) : !isGuide(i))); updateKnockouts(); refreshPanels(); drawOverlay(); scheduleFx(); repaint(); }
@@ -4299,6 +4314,36 @@ opt('optRadius', 'radius', 0, 10000); opt('optSides', 'sides', 3, 40); opt('optP
 
 // ---------- Buttons ----------
 $$('.tool[data-tool]').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
+// ---- tool dock groups: the shapes share one button (it shows the last one used; click it again, or right-click, for
+// the others); rarely used tools sit in "More"
+const TOOL_GROUPS = [];
+function setupToolGroup(g, more) {
+  const list = g.querySelector('.tg-list'), btns = [...list.querySelectorAll('.tool')];
+  const face = document.createElement('button');
+  face.className = 'tool tg-face' + (more ? ' more' : '');
+  g.prepend(face);
+  const G = { g, face, btns, more, cur: btns[0] };
+  G.show = () => {
+    if (more) { face.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>'; face.title = 'More tools'; }
+    else { face.innerHTML = G.cur.querySelector('svg').outerHTML; face.title = G.cur.title + ' · click again (or right-click) for the other shapes'; }
+    face.classList.toggle('active', btns.some(b => b.classList.contains('active')));
+  };
+  face.onclick = () => {
+    if (more || face.classList.contains('active')) { const open = !g.classList.contains('open'); closeToolGroups(); g.classList.toggle('open', open); }
+    else G.cur.click();
+  };
+  face.oncontextmenu = e => { e.preventDefault(); closeToolGroups(); g.classList.add('open'); };
+  list.addEventListener('click', e => { const b = e.target.closest('.tool'); if (!b) return; if (!more) G.cur = b; g.classList.remove('open'); G.show(); });
+  TOOL_GROUPS.push(G); G.show();
+}
+function closeToolGroups() { TOOL_GROUPS.forEach(G => G.g.classList.remove('open')); }
+function syncToolGroups() {
+  for (const G of TOOL_GROUPS) { const a = G.btns.find(b => b.classList.contains('active')); if (a && !G.more) G.cur = a; G.show(); }
+}
+setupToolGroup($('#tgShapes'), false);
+setupToolGroup($('#tgMore'), true);
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.tgroup')) closeToolGroups(); }, true);
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && TOOL_GROUPS.some(G => G.g.classList.contains('open'))) { closeToolGroups(); e.stopImmediatePropagation(); } }, true);
 $('#bMirror').onclick = mirrorButton;
 $('#mbDone').onclick = mirrorOff;
 $('#mbAdd').onclick = () => {   // pull more existing shapes into the mirror while it is on
