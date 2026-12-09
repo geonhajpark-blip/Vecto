@@ -40,6 +40,14 @@
   #keysWin .kw-r{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:3px 0;border-bottom:1px solid var(--line)}
   #keysWin .kw-r:last-child{border-bottom:0}
   #keysWin kbd{font:inherit;font-size:11.5px;background:var(--panel3);border-radius:5px;padding:1px 6px;color:var(--text);white-space:nowrap;margin-left:3px}
+  :root[data-theme=light]{--bg:#f3f4f6; --panel:#ffffff; --panel2:#f1f2f5; --panel3:#e5e7ec; --line:#e1e3e8;
+    --text:#1b1d22; --muted:#5b5f69; --acc-soft:rgba(79,124,255,.14); --pb:#e6e7eb; color-scheme:light}
+  :root[data-theme=light] #tools,:root[data-theme=light] #zoomPill,:root[data-theme=light] .tg-list{box-shadow:0 6px 24px rgba(20,24,40,.14)}
+  :root[data-theme=light] #objList .layer.sel{background:rgba(79,124,255,.13)}
+  :root[data-theme=light] #objList .layer .thumb{box-shadow:0 0 0 1px rgba(0,0,0,.1)}
+  :root[data-theme=light] #keysWin{background:rgba(30,34,44,.35)}
+  :root[data-theme=light] .swatches button{border-color:rgba(0,0,0,.18)}
+  :root[data-theme=light] ::-webkit-scrollbar-thumb{background:#c9ccd3}
   #app > footer{display:none}
   .sbz{grid-row:2;grid-column:2;z-index:30;width:9px;cursor:col-resize;position:relative}
   .sbz::after{content:"";position:absolute;top:0;bottom:0;left:3px;width:3px;border-radius:2px;background:transparent;transition:background .12s}
@@ -632,6 +640,7 @@
     <div id="docTabs"></div>
     <div class="spacer"></div>
     <span id="cloudStat" class="local"></span>
+    <button class="btn icon" id="bTheme" title="Light / dark theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
     <button class="btn icon" id="bLeft" title="Show / hide objects panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
     <button class="btn icon" id="bPanel" title="Show / hide panel (Tab)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
   </header>
@@ -1020,7 +1029,8 @@ paper.settings.handleSize = 10;
 {
   const origProjDraw = paper.Project.prototype.draw;
   const RED = [235, 38, 50], BLUE = [37, 99, 255], RED_S = 'rgb(235,38,50)', BLUE_S = 'rgb(37,99,255)';
-  const STAGE = [43, 45, 51];   // the dark area around the canvas
+  let STAGE = [59, 61, 67];   // the area around the canvas (follows the theme, see applyTheme)
+  window.__setStageRGB = c => { STAGE = c; };
   const dist = (c, k) => { const r = (c[0] + k[0]) / 2, dr = c[0] - k[0], dg = c[1] - k[1], db = c[2] - k[2]; return Math.sqrt((2 + r / 256) * dr * dr + 4 * dg * dg + (2 + (255 - r) / 256) * db * db); };
   let small = null, sx = null;
   paper.Project.prototype.draw = function (ctx, matrix, pixelRatio) {
@@ -8525,6 +8535,17 @@ window.addEventListener('keydown', e => {
   if (!keysWin.hidden && (e.key === 'Escape' || e.key === '?')) { e.preventDefault(); e.stopImmediatePropagation(); showKeys(false); return; }
   if (e.key === '?' && !e.metaKey && !e.ctrlKey && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '') && !(document.activeElement || {}).isContentEditable) { e.preventDefault(); e.stopImmediatePropagation(); showKeys(true); }
 }, true);
+// ---- light / dark theme ----
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t === 'light' ? 'light' : 'dark';
+  const m = getComputedStyle($('#stage')).backgroundColor.match(/\d+/g);
+  if (m && window.__setStageRGB) window.__setStageRGB(m.slice(0, 3).map(Number));
+  $('#bTheme').title = t === 'light' ? 'Switch to dark theme' : 'Switch to light theme';
+  if (typeof drawOverlay === 'function') drawOverlay();
+  view.requestUpdate && view.requestUpdate();
+}
+{ let t = 'dark'; try { t = localStorage.getItem('vectra-theme') || 'dark'; } catch (e) {} applyTheme(t); }
+$('#bTheme').onclick = () => { const t = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'; try { localStorage.setItem('vectra-theme', t); } catch (e) {} applyTheme(t); };
 // ---- resizable side bars and layer list ----
 (() => {
   const app = $('#app'), lyr = $('#lyrSec');
