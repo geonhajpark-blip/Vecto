@@ -275,7 +275,8 @@
     max-width:calc(100% - 20px);flex-wrap:wrap;justify-content:center;row-gap:6px;z-index:5}
   @media (max-width:1180px){ #builderBar .sep{display:none} #builderBar .title{display:none} }
   #builderBar.on,#mirrorBar.on{display:flex}
-  #mirrorBar{top:auto;bottom:72px}
+  #mirrorBar,#builderBar{top:auto;bottom:72px}
+  body:has(#mirrorBar.on) #toast,body:has(#builderBar.on) #toast{bottom:auto;top:60px}
   #mirrorInfo{color:var(--muted)}
   #mirrorBar .title{font-weight:650;display:flex;align-items:center;gap:6px}
   #mirrorBar .title i{width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 3px var(--acc-soft)}
