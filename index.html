@@ -673,7 +673,7 @@
     <span id="zoomLabel">100%</span>
     <button class="zp-b" id="bZoomIn" title="Zoom in (⌘+)">+</button>
     <button class="zp-b txt" id="bFit" title="Fit artboard (⌘0)">Fit</button>
-      <span class="zp-sep"></span><button id="wheelMode" class="zp-b txt" title="What scrolling does on the canvas: move it around, or zoom. Pinch, Ctrl/⌘ + scroll and the + / − keys always zoom; Space-drag always moves"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v3"/></svg><b>Move</b></button>
+      <span class="zp-sep"></span><button id="wheelMode" class="zp-b txt" title="What scrolling does on the canvas: move it around, or zoom. Pinch, Ctrl/⌘ + scroll and the + / − keys always zoom; Space-drag always moves"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v3"/></svg><b>Scroll: pan</b></button>
     <button class="zp-b" id="bKeys" title="Keyboard shortcuts (?)" style="font-weight:600">?</button></div>
     <nav id="tools">
     <button class="tool" data-tool="select" title="Selection (V)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3l14 8-6 1.6L10 19z"/></svg></button>
@@ -2842,7 +2842,7 @@ let WHEEL_ZOOM = false;
 try { WHEEL_ZOOM = localStorage.getItem('vectra-wheel') === 'zoom'; } catch (e) {}
 function setWheelMode(z) {
   WHEEL_ZOOM = z; try { localStorage.setItem('vectra-wheel', z ? 'zoom' : 'move'); } catch (e) {}
-  $('#wheelMode b').textContent = z ? 'Zoom' : 'Move';
+  $('#wheelMode b').textContent = z ? 'Scroll: zoom' : 'Scroll: pan';
 }
 setWheelMode(WHEEL_ZOOM);
 $('#wheelMode').onclick = () => { setWheelMode(!WHEEL_ZOOM); toast(WHEEL_ZOOM ? 'Scrolling now zooms · Shift + scroll moves' : 'Scrolling now moves the canvas · pinch or Ctrl/⌘ + scroll zooms'); };
