@@ -691,7 +691,9 @@
   *,*::before,*::after{border-radius:0!important}
   html,body,button,input,select,textarea,kbd,.hex,#toast,#ctxMenu button,#dockMenu button{font-family:"Times New Roman",Times,serif!important}
   html,body{font-size:13.5px}
-  input[type=range]::-webkit-slider-thumb,input[type=range]::-webkit-slider-runnable-track,input[type=range]::-moz-range-thumb,input[type=range]::-moz-range-track{border-radius:0!important}
+  input[type=range]::-webkit-slider-thumb{border-radius:0!important}
+  input[type=range]::-webkit-slider-runnable-track{border-radius:0!important}
+  input[type=range]::-moz-range-thumb{border-radius:0!important}
 </style>
 </head>
 <body>
@@ -4764,6 +4766,7 @@ window.addEventListener('keydown', e => {
   if ((e.key === 'Delete' || e.key === 'Backspace') && !mod) {
   }
   if (casState && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); e.key === 'Enter' ? applyCas() : cancelCas(); return; }
+  if (persp && mod && (k === 'z' || k === 'y')) { e.preventDefault(); perspUndo(k === 'y' || e.shiftKey); return; }
   if (persp && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); endPersp(e.key === 'Enter'); return; }
   if (cropState && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); e.key === 'Enter' ? applyCrop() : cancelCrop(); return; }
   if (e.key === 'Tab' && !mod) { e.preventDefault(); setPanel($('#app').classList.contains('nopanel')); return; }
@@ -6273,7 +6276,7 @@ function startPersp() {
   if (!leaves.length && !rasters.length) return toast('Turn text into a shape first (→ Shape)');
   if (skipped) toast('Text is skipped: turn it into a shape first');
   if (state.tool !== 'select') setTool('select');
-  persp = { box: selBounds().clone(), drag: null, leaves: [], rasters: [] };
+  persp = { box: selBounds().clone(), drag: null, leaves: [], rasters: [], hist: [], redo: [] };
   const b = persp.box;
   persp.quad = [b.topLeft, b.topRight, b.bottomRight, b.bottomLeft];
   for (const P of leaves) {
@@ -6366,6 +6369,7 @@ function drawPerspOverlay(zz) {
 }
 const quadContains = p => new Path({ segments: persp.quad, closed: true, insert: false }).contains(p);
 function perspDown(p, e) {
+  persp.before = persp.quad.map(c => c.clone());
   const i = persp.quad.findIndex(c => c.getDistance(p) <= 10 / view.zoom);
   if (i >= 0) persp.drag = { i, alt: e && e.altKey };
   else if (quadContains(p)) persp.drag = { move: true, last: p };
@@ -6388,7 +6392,21 @@ function perspMove(p, e) {
   persp.quad = q;
   updatePersp(false);
 }
-function perspUp() { if (persp && persp.drag) { persp.drag = null; updatePersp(false); } }
+function perspUp() {
+  if (!persp || !persp.drag) return;
+  persp.drag = null;
+  const b = persp.before; persp.before = null;
+  if (b && b.some((c, i) => !c.equals(persp.quad[i]))) { persp.hist.push(b); persp.redo = []; }   // one undo step per drag
+  updatePersp(false);
+}
+// Ctrl/⌘+Z inside perspective: step back through the corner drags; past the first one, leave perspective unchanged
+function perspUndo(redo) {
+  const from = redo ? persp.redo : persp.hist, to = redo ? persp.hist : persp.redo;
+  if (!from.length) { if (!redo) { endPersp(false); toast('Perspective cancelled'); } return; }
+  to.push(persp.quad.map(c => c.clone()));
+  persp.quad = from.pop();
+  updatePersp(false); drawOverlay();
+}
 function updateXfPanel() {
   $('#perspBar').hidden = !persp;
   $('#perspGo').hidden = !!persp;
