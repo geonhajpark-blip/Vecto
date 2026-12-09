@@ -718,6 +718,32 @@
   #panel > #gridPop[hidden]{display:none}
   #gridPop .gp-tb{display:flex;align-items:center;gap:4px}
   #bGrid.open:not(.active){background:var(--acc-soft)}
+  /* grid panel: two fields per row, nothing wraps or overlaps */
+  #gridPop{display:flex;flex-direction:column;gap:7px}
+  #gridPop .gl-row{display:flex;align-items:center;gap:6px;min-width:0}
+  #gridPop .gl-row > *{flex:1 1 0;min-width:0}
+  #gridPop .gl-row > .chk{flex:0 1 auto;white-space:nowrap}
+  #gridPop .gl-row > .btn{flex:0 0 auto}
+  #gridPop .gl-row .gp-presets{flex:0 0 auto}
+  #gridPop .gl-ov .mut{flex:0 0 auto;width:auto}
+  #gridPop .gl-ov .chk{margin-right:6px}
+  #gridPop .field.gf span{width:auto;margin-right:2px;font-size:11.5px}
+  #gridPop .field.gf input{width:100%;min-width:0;text-align:right;padding-right:6px}
+  #gridPop .gl-sl{display:grid;grid-template-columns:28px 1fr 34px;align-items:center;gap:6px;font-size:12px}
+  #gridPop .gl-sl input{width:100%;min-width:0}
+  #gridPop .gl-sl .mut{text-align:right}
+  #gridPop #goldOpts{display:flex;flex-direction:column;gap:6px;padding-left:2px}
+  #gridPop #goldOpts[hidden]{display:none}
+  #gridPop .gp-presets{display:flex;gap:4px}
+  #gridPop .gp-presets button{flex:1;white-space:nowrap;padding:0 6px}
+  #gridPop .gp-note{color:var(--muted);font-size:11.5px;margin-top:-2px}
+  #gridMore{border-top:1px solid var(--line);padding-top:7px}
+  #gridMore summary{cursor:pointer;color:var(--muted);font-size:12px;list-style:none}
+  #gridMore summary::-webkit-details-marker{display:none}
+  #gridMore summary::before{content:'▸ '}
+  #gridMore[open] summary::before{content:'▾ '}
+  #gridMore[open]{display:flex;flex-direction:column;gap:7px}
+  #gridMore #gridDrawOn{justify-content:center;align-self:stretch;width:100%}
 </style>
 </head>
 <body>
@@ -853,28 +879,29 @@
     </section>
     <div id="gridPop" hidden>
       <div class="gp-title">Grid <span class="gp-tb"><button class="gp-reset" id="gridReset" title="Back to the defaults">Reset</button><button class="lp-ic" id="gridClose" title="Close the grid settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="13" height="13"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span></div>
-      <label class="chk"><input type="checkbox" id="gridShow">Show grid</label>
-      <label class="chk"><input type="checkbox" id="gridSnap">Snap to grid</label>
-      <div class="gp-row"><span>Columns</span><input type="number" id="gridCols" min="1" max="48" step="1"></div>
-      <div class="gp-row"><span>Rows</span><label class="chk gp-auto"><input type="checkbox" id="gridAuto">Auto</label><input type="number" id="gridRows" min="1" max="48" step="1"></div>
-      <div class="gp-row"><span>Gutter</span><input type="number" id="gridGutter" min="0" max="200" step="1"><span class="mut">px</span></div>
-      <div class="gp-row"><span>Margin</span><input type="number" id="gridMargin" min="0" max="300" step="1"><span class="mut">px</span></div>
-      <label class="chk"><input type="checkbox" id="gridThirds">Rule of thirds</label>
-      <label class="chk" title="Golden ratio (1 : 1.618) overlay you can size, move, turn and flip"><input type="checkbox" id="gridGolden">Golden ratio</label>
+      <div class="gl-row"><label class="chk"><input type="checkbox" id="gridShow">Show</label><label class="chk"><input type="checkbox" id="gridSnap">Snap</label></div>
+      <div class="gl-row"><label class="field gf" title="Columns"><span>Columns</span><input type="number" id="gridCols" min="1" max="48" step="1"></label>
+        <label class="field gf" title="Rows"><span>Rows</span><input type="number" id="gridRows" min="1" max="48" step="1"></label></div>
+      <div class="gl-row"><label class="field gf" title="Space between columns and rows, in px"><span>Gutter</span><input type="number" id="gridGutter" min="0" max="200" step="1"></label>
+        <label class="field gf" title="Space around the edge of the canvas, in px"><span>Margin</span><input type="number" id="gridMargin" min="0" max="300" step="1"></label></div>
+      <div class="gl-row"><label class="chk" title="Pick the number of rows so the cells come out close to square"><input type="checkbox" id="gridAuto">Square-ish rows</label>
+        <button class="btn mini" id="gridPro" title="Gutter from an 8 px base unit (about 3% of the canvas), margin = 2 × gutter">Pro spacing</button></div>
+      <div class="gp-note" id="gridInfo"></div>
+      <div class="gl-row gl-ov"><span class="mut">Overlay</span><label class="chk"><input type="checkbox" id="gridThirds">Thirds</label><label class="chk" title="Golden ratio (1 : 1.618)"><input type="checkbox" id="gridGolden">Golden</label></div>
       <div id="goldOpts" hidden>
-        <div class="gp-row"><span>Show</span><select id="goldStyle"><option value="spiral">Spiral</option><option value="grid">Phi grid</option><option value="both">Both</option></select></div>
-        <div class="gp-row"><span>Size</span><input type="range" id="goldSize" min="10" max="100" step="1"><span class="mut" id="goldSizeV"></span></div>
-        <div class="gp-row"><span>Left / right</span><input type="range" id="goldX" min="0" max="100" step="0.5"><span class="mut" id="goldXV"></span></div>
-        <div class="gp-row"><span>Up / down</span><input type="range" id="goldY" min="0" max="100" step="0.5"><span class="mut" id="goldYV"></span></div>
-        <div class="gp-presets"><button id="goldTurn" title="Turn the spiral 90°">⟳ Turn</button><button id="goldFlip" title="Mirror the spiral">⇋ Flip</button><button id="goldCenter" title="Full size, centred on the canvas">Fit</button></div>
+        <div class="gl-row"><select id="goldStyle" title="What to draw"><option value="spiral">Spiral</option><option value="grid">Phi grid</option><option value="both">Both</option></select>
+          <div class="gp-presets"><button id="goldTurn" title="Turn 90°">⟳</button><button id="goldFlip" title="Mirror">⇋</button><button id="goldCenter" title="Full size, centred">Fit</button></div></div>
+        <div class="gl-sl"><span>Size</span><input type="range" id="goldSize" min="10" max="100" step="1"><span class="mut" id="goldSizeV"></span></div>
+        <div class="gl-sl"><span>X</span><input type="range" id="goldX" min="0" max="100" step="0.5"><span class="mut" id="goldXV"></span></div>
+        <div class="gl-sl"><span>Y</span><input type="range" id="goldY" min="0" max="100" step="0.5"><span class="mut" id="goldYV"></span></div>
         <label class="chk" title="Stretch the golden lines to the whole canvas instead of keeping the 1 : 1.618 shape"><input type="checkbox" id="goldStretch">Stretch to canvas</label>
       </div>
-      <label class="chk" title="Draw the grid behind your artwork instead of on top"><input type="checkbox" id="gridBehind">Behind artwork</label>
-      <div class="gp-title" style="margin-top:2px">Guides</div>
-      <div class="gp-presets"><button id="gdCircle" title="Circle inside the margins">○ Circle</button><button id="gdDiag" title="Corner-to-corner lines">╳ Diagonals</button><button id="gdCross" title="Center lines">┼ Center</button></div>
-      <button class="btn mini" id="gridDrawOn" style="justify-content:center" title="Draw, select and move guides (everything else is locked until you press Done)">✎ Draw / edit guides</button>
-      <div class="gp-presets"><button id="gdMake" title="Turn the selected shapes into guides">Make guide</button><button id="gdRelease" title="Turn selected guides back into shapes">Release</button><button id="gdClear" title="Delete all guides">Clear</button></div>
-      <div class="gp-note" id="gridInfo"></div>
+      <details id="gridMore"><summary>Guides &amp; more</summary>
+        <label class="chk" title="Draw the grid behind your artwork instead of on top"><input type="checkbox" id="gridBehind">Grid behind artwork</label>
+        <div class="gp-presets"><button id="gdCircle" title="Circle inside the margins">Circle</button><button id="gdDiag" title="Corner-to-corner lines">Diagonals</button><button id="gdCross" title="Center lines">Center</button></div>
+        <button class="btn mini" id="gridDrawOn" title="Draw, select and move guides (everything else is locked until you press Done)">Draw / edit guides</button>
+        <div class="gp-presets"><button id="gdMake" title="Turn the selected shapes into guides">Make guide</button><button id="gdRelease" title="Turn selected guides back into shapes">Release</button><button id="gdClear" title="Delete all guides">Clear</button></div>
+      </details>
     </div>
     <div id="dockR"></div>
     <div id="panelHint">Select something to see more options here</div>
@@ -8118,7 +8145,7 @@ function drawGrid() {
       ...G.ys.map(y => [[G.left, y], [G.right, y]]),
     ];
     lines(pts, new paper.Color(0.45, 0.45, 0.95, 0.55), hair);
-    $('#gridInfo').textContent = `${G.C} × ${G.R} cells · ${Math.round(G.cw * 10) / 10} × ${Math.round(G.ch * 10) / 10} px`;
+    $('#gridInfo').textContent = `Cells ${Math.round(G.cw * 10) / 10} × ${Math.round(G.ch * 10) / 10} px`;
   }
   if (GRID.thirds) {
     const t = [1, 2].flatMap(k => [[[b.left + b.width * k / 3, b.top], [b.left + b.width * k / 3, b.bottom]], [[b.left, b.top + b.height * k / 3], [b.right, b.top + b.height * k / 3]]]);
@@ -8247,6 +8274,13 @@ $('#gridRows').onchange = e => setGrid({ rows: +e.target.value, show: true });
 $('#gridAuto').onchange = e => setGrid({ autoRows: e.target.checked, rows: gridGeometry().R });
 $('#gridGutter').onchange = e => setGrid({ gutter: +e.target.value, show: true });
 $('#gridMargin').onchange = e => setGrid({ margin: +e.target.value, show: true });
+// professional spacing: an 8 px base unit; gutter ≈ 3 % of the shorter canvas side, snapped to the unit;
+// outer margin = 2 × gutter (margins should always be at least as wide as the gutters)
+$('#gridPro').onclick = () => {
+  const u = 8, g = Math.max(u, Math.round(Math.min(ART_W, ART_H) * 0.03 / u) * u);
+  setGrid({ gutter: g, margin: 2 * g, show: true });
+  toast(`Gutter ${g} px · margin ${2 * g} px (8 px base unit)`);
+};
 $('#gridReset').onclick = () => setGrid({ cols: 6, rows: 4, autoRows: true, gutter: 24, margin: 48, show: true });
 syncGridUI();
 
