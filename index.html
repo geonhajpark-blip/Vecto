@@ -16,7 +16,7 @@
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
     font:12.5px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
-  #app{--lw:172px;--pw:236px;display:grid;grid-template-columns:var(--lw) 1fr var(--pw);grid-template-rows:46px minmax(0,1fr);height:100vh}
+  #app{--lw:150px;--pw:236px;display:grid;grid-template-columns:var(--lw) 1fr var(--pw);grid-template-rows:46px minmax(0,1fr);height:100vh}
   #app.nopanel{grid-template-columns:var(--lw) 1fr 0}
   #app.noleft{grid-template-columns:0 1fr var(--pw)}
   #app.noleft.nopanel{grid-template-columns:0 1fr 0}
@@ -4435,8 +4435,15 @@ function objectRow(it, depth = 0) {
     activeLyr = L;
     if (!it.visible || it.locked || !layerUsable(L)) { updateLayers(); return; }
     if (state.tool !== 'select') setTool('select');
-    if (ev.shiftKey || ev.metaKey) selection = selection.includes(it) ? selection.filter(s => s !== it) : [...selection, it];
-    else selection = [it];
+    const rows = objRows(), ai = rows.findIndex(r => r._item === rowAnchor), bi = rows.findIndex(r => r._item === it);
+    if (ev.shiftKey && ai >= 0 && bi >= 0) {   // Shift: everything from the last clicked row to this one
+      selection = rows.slice(Math.min(ai, bi), Math.max(ai, bi) + 1).map(r => r._item).filter(rowPickable);
+      if (selection.length > 1) toast(`${selection.length} objects selected`);
+    } else {
+      if (ev.shiftKey || ev.metaKey || ev.ctrlKey) selection = selection.includes(it) ? selection.filter(s => s !== it) : [...selection, it];
+      else selection = [it];
+      rowAnchor = it;
+    }
     fxTargetMode = 'object';
     refreshPanels(); drawOverlay();
   };
@@ -4470,6 +4477,7 @@ function objectRow(it, depth = 0) {
 }
 // Drag-select in the Objects list: from an unselected row or from the empty space below the rows. Shift / ⌘ adds to
 // what is already selected. Dragging a selected row still moves it (reorder / into a group / onto a layer).
+let rowAnchor = null;   // the row Shift-click ranges start from
 const rowPaint = { on: false, moved: false, anchor: -1, base: [], justEnded: false };
 const objRows = () => [...$('#objList').querySelectorAll('.layer')].filter(r => r._item);
 const rowPickable = it => it.parent && it.visible && !it.locked && layerUsable(layerOf(it) || it.parent);
@@ -8301,20 +8309,12 @@ function drawGrid() {
       ...G.xs.map(x => [[x, G.top], [x, G.bottom]]),
       ...G.ys.map(y => [[G.left, y], [G.right, y]]),
     ];
-    // columns get a faint tint, like a layout grid in Figma
-    for (let i = 0; i + 1 < G.xs.length; i += 2) {
-      const r = new Path.Rectangle({ from: [G.xs[i], G.top], to: [G.xs[i + 1], G.bottom], insert: false });
-      r.fillColor = new paper.Color(0.16, 0.38, 1, 0.035); r.strokeColor = null; gridLayer.addChild(r);
-    }
-    // a soft light halo under a strong blue line keeps the grid readable on light and dark artwork
-    lines(pts, new paper.Color(1, 1, 1, 0.22), hair * 2.5);
-    lines(pts, new paper.Color(0.25, 0.42, 1, 0.6), hair);
+    lines(pts, new paper.Color(0.22, 1, 0.08, 0.75), hair);   // neon green
     $('#gridInfo').textContent = `Cells ${Math.round(G.cw * 10) / 10} × ${Math.round(G.ch * 10) / 10} px`;
   }
   if (GRID.thirds) {
     const t = [1, 2].flatMap(k => [[[b.left + b.width * k / 3, b.top], [b.left + b.width * k / 3, b.bottom]], [[b.left, b.top + b.height * k / 3], [b.right, b.top + b.height * k / 3]]]);
-    lines(t, new paper.Color(1, 1, 1, 0.22), hair * 2.5);
-    lines(t, new paper.Color(1, 0.3, 0.3, 0.65), hair * 1.2);
+    lines(t, new paper.Color(1, 0.36, 0.36, 0.55), hair * 1.5);
   }
   if (GRID.golden) {
     const gold = new paper.Color(0.95, 0.66, 0.16, 0.85);
@@ -10115,9 +10115,9 @@ window.addEventListener('keydown', e => {
 // ---- resizable side bars and layer list ----
 (() => {
   const app = $('#app'), lyr = $('#lyrSec');
-  const LIM = { lw: [140, 460, 172], pw: [220, 480, 236] };
-  const load = k => { try { return +localStorage.getItem('vectra-' + (k === 'lw' ? 'lw2' : k)) || 0; } catch (e) { return 0; } };
-  const save = (k, v) => { try { localStorage.setItem('vectra-' + (k === 'lw' ? 'lw2' : k), String(v)); } catch (e) {} };
+  const LIM = { lw: [120, 460, 150], pw: [220, 480, 236] };
+  const load = k => { try { return +localStorage.getItem('vectra-' + (k === 'lw' ? 'lw3' : k)) || 0; } catch (e) { return 0; } };
+  const save = (k, v) => { try { localStorage.setItem('vectra-' + (k === 'lw' ? 'lw3' : k), String(v)); } catch (e) {} };
   const setW = (k, v) => { const [a, b] = LIM[k]; v = Math.round(Math.max(a, Math.min(b, Math.min(v, innerWidth * .4)))); app.style.setProperty('--' + k, v + 'px'); return v; };
   const setH = v => { const max = Math.max(80, $('#objPanel').clientHeight - 120); v = Math.round(Math.max(60, Math.min(max, v))); lyr.style.maxHeight = 'none'; lyr.style.height = v + 'px'; return v; };
   ['lw', 'pw'].forEach(k => { const v = load(k); if (v) setW(k, v); });
