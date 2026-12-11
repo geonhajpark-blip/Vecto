@@ -5346,7 +5346,10 @@ function paintKnockout(ctx, item, ko, param, psm) {
     const op = item._opacity, bm = item._blendMode;
     item._opacity = 1; item._blendMode = 'normal';
     const d = item._data; item._data = { ...d, knockout: null };   // so the draw hook paints it normally
-    try { item.draw(o, param, psm); } finally { item._opacity = op; item._blendMode = bm; item._data = d; }
+    // shapes inside it with no fill still cut out their whole inside (a knockout erases the shape, not just its paint)
+    const filled = item.getItems({ match: i => isPathItem(i) && !i.fillColor });
+    filled.forEach(i => { i._koFill = true; i.fillColor = '#000'; });
+    try { item.draw(o, param, psm); } finally { item._opacity = op; item._blendMode = bm; item._data = d; filled.forEach(i => { i.fillColor = null; delete i._koFill; }); }
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
@@ -5360,7 +5363,12 @@ function paintKnockout(ctx, item, ko, param, psm) {
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = ko.invert ? 'destination-in' : 'destination-out';
   ctx.fillStyle = '#000';
-  ctx.fill(new Path2D(pd), item.fillRule === 'evenodd' ? 'evenodd' : 'nonzero');
+  const p2 = new Path2D(pd);
+  ctx.fill(p2, item.fillRule === 'evenodd' ? 'evenodd' : 'nonzero');
+  if (item.strokeColor && item.strokeWidth > 0) {   // its outline erases too
+    ctx.lineWidth = item.strokeWidth; ctx.lineJoin = item.strokeJoin || 'miter'; ctx.lineCap = item.strokeCap || 'butt'; ctx.miterLimit = item.miterLimit || 10;
+    ctx.strokeStyle = '#000'; ctx.stroke(p2);
+  }
   ctx.restore();
 }
 // Brightness mask: a Group with data.mask = { mode: 'luma', invert }; its first child is the mask.
@@ -8218,13 +8226,20 @@ function styleOf(node, el) {
   }
   return { ...el._base, ...st };
 }
+// a <br> with nothing after it in its line block (a div/p, or the editor) only keeps that line from collapsing
+function lastInBlock(n, el) {
+  for (let x = n; x && x !== el && !(x.nodeName === 'DIV' || x.nodeName === 'P'); x = x.parentNode) {
+    for (let s = x.nextSibling; s; s = s.nextSibling) if (s.nodeType === 1 || (s.nodeType === 3 && s.data)) return false;
+  }
+  return true;
+}
 function parseEditor(el) {
   const runs = [];
   const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
   while (w.nextNode()) {
     const n = w.currentNode;
     if (n.nodeType === 3) { if (n.data) runs.push({ ...styleOf(n, el), text: n.data.replace(/ /g, ' ') }); }
-    else if (n.nodeName === 'BR') runs.push({ ...styleOf(n, el), text: '\n' });
+    else if (n.nodeName === 'BR' && !lastInBlock(n, el)) runs.push({ ...styleOf(n, el), text: '\n' });   // the <br> that only holds an empty line open is not a line break of its own
     else if ((n.nodeName === 'DIV' || n.nodeName === 'P') && n.previousSibling) runs.push({ ...styleOf(n, el), text: '\n' });
   }
   return mergeRuns(runs);
@@ -8275,6 +8290,7 @@ function editText(t, isNew) {
   el._k = 1;
   el.style.fontFamily = el._base.font; el.style.fontSize = el._base.size + 'px'; el.style.color = el._base.color; el.style.fontWeight = String(fw(el._base)); el.style.fontStyle = el._base.italic ? 'italic' : 'normal';
   if (!isNew) for (const r of runs) { if (!r.text) continue; const sp = makeSpan(r, 1); sp.textContent = r.text; el.append(sp); }
+  if (!isNew && /\n$/.test(runs.map(r => r.text).join(''))) el.append(document.createElement('br'));   // a text ending in a new line shows that empty last line in the editor too
   stage.appendChild(el);
   textEdit = { G, el, range: null };
   placeEditor();
