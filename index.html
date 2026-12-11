@@ -2204,9 +2204,12 @@ const Tools = {
             setCursor('grabbing');
           } else {
             drag = { type: 'scale', name: h.name, orig: selBounds(), moved: false };
-            // text: a plain handle drag only resizes its box (words re-wrap, letters keep their size);
-            // after a double-click (while typing in it) the handles scale it like a shape, letters and all
-            const scaleText = !!(textEdit && selection.includes(textEdit.G));
+            // text handles: plain drag = resize the box (words re-wrap, letters unchanged);
+            // Shift = stretch the letters like an image (narrower / wider / taller); Ctrl (⌘) = change the letter size
+            const hasText = selection.some(isText);
+            drag.textMode = !hasText ? null : (e && (e.ctrlKey || e.metaKey)) ? 'size' : (e && e.shiftKey) ? 'stretch' : 'reflow';
+            const scaleText = drag.textMode === 'size' || drag.textMode === 'stretch';
+            if (scaleText) selection = selection.map(i => (isText(i) ? toRich(i) : i));
             drag.textScale = scaleText ? selection.filter(isRich).map(G => ({ G, h0: (frameOf(G) || G).bounds.clone() })) : null;
             if (!scaleText && selection.some(isText)) {
               selection = selection.map(i => {
@@ -2266,8 +2269,9 @@ const Tools = {
         if (n.includes('s')) sh = p.y - o.top;
         if (n.includes('n')) sh = o.bottom - p.y;
         let aw = Math.max(1, Math.abs(sw)), ah = Math.max(1, Math.abs(sh));
-        if (e.shiftKey && n.length === 2 && o.width > 0 && o.height > 0) {
-          const k = Math.max(aw / o.width, ah / o.height);
+        const lock = drag.textMode === 'size' || (e.shiftKey && drag.textMode !== 'stretch');   // letter size: always in proportion
+        if (lock && o.width > 0 && o.height > 0) {
+          const k = n.length === 2 ? Math.max(aw / o.width, ah / o.height) : /[ew]/.test(n) ? aw / o.width : ah / o.height;
           aw = o.width * k; ah = o.height * k;
         }
         const fx = n.match(/[ew]/) ? sw < 0 : drag.flipX, fy = n.match(/[ns]/) ? sh < 0 : drag.flipY;
@@ -2277,13 +2281,16 @@ const Tools = {
         if (n.includes('w')) { if (fx) { left = o.right; right = o.right + aw; } else { left = o.right - aw; right = o.right; } }
         if (n.includes('s')) { if (fy) { top = o.top - ah; bottom = o.top; } else { top = o.top; bottom = o.top + ah; } }
         if (n.includes('n')) { if (fy) { top = o.bottom; bottom = o.bottom + ah; } else { top = o.bottom - ah; bottom = o.bottom; } }
+        if (lock && n.length === 1) {   // a side handle with locked proportions: the other direction grows from the top / left
+          if (/[ew]/.test(n)) { top = o.top; bottom = o.top + ah; } else { left = o.left; right = o.left + aw; }
+        }
         const target = new Rectangle(new Point(left, top), new Point(right, bottom));
         if (drag.reflow) {   // text boxes change size, their letters don't; everything else follows the same box mapping
           const kx = target.width / Math.max(0.001, o.width), ky = target.height / Math.max(0.001, o.height);
           const map = r => new Rectangle(target.left + (r.left - o.left) * kx, target.top + (r.top - o.top) * ky, Math.max(4, r.width * kx), Math.max(4, r.height * ky));
           for (const { i, r } of drag.reflow) {
             const want = map(r), fr = frameOf(i);
-            if (fr) { fr.bounds = want; layoutRich(i); }
+            if (fr) { fr.bounds = want; if (textEdit && textEdit.G === i) placeEditor(); layoutRich(i); }
             else { const c = i.bounds; if (c.width > 0.001 && c.height > 0.001) i.scale(want.width / c.width, want.height / c.height, c.center); i.translate(want.center.subtract(i.bounds.center)); }
           }
           drag.moved = true; updateTransformFields(); return;
@@ -2313,14 +2320,7 @@ const Tools = {
       if (d && d.type === 'scale' && d.textScale && d.moved) {   // scaled like a shape: the letters really get bigger/smaller
         const editing = textEdit && textEdit.G;
         if (textEdit) { textEdit.el.remove(); textEdit = null; }   // its words are already in the text; reopen it at the new size below
-        for (const { G, h0 } of d.textScale) {
-          const fr = frameOf(G);
-          if (fr) {
-            const b = fr.bounds, k = d.name.length === 2 ? Math.sqrt((b.width / h0.width) * (b.height / h0.height)) : /[ew]/.test(d.name) ? b.width / h0.width : b.height / h0.height;
-            G.data.rich.runs.forEach(r => { r.size = Math.round(r.size * k * 100) / 100; });
-          }
-          layoutRich(G);
-        }
+        for (const { G } of d.textScale) layoutRich(G);   // the letters keep the stretch you dragged (narrower, wider, taller…)
         if (editing && editing.parent) { commit(); editText(editing); }
       } else if (d && d.type === 'scale') selection.filter(isBoxText).forEach(layoutRich);
       if (d && d.moved) commit(); else refreshPanels();
@@ -7893,7 +7893,8 @@ const spacingOf = (R, size) => ({ ls: size * ((R && R.ls) || 0) / 100, ws: size 
 const lineH = R => (R && R.lh) || 1.2;
 function measureWith(st, R) { measureCtx.font = cssFont(st); measureCtx.letterSpacing = spacingOf(R, st.size).ls + 'px'; }
 // width of a piece of text including the extra space between words (the canvas leaves that out when measuring)
-const textW = (t, st, R) => { measureWith(st, R); return measureCtx.measureText(t).width + spacingOf(R, st.size).ws * (t.match(/ /g) || []).length; };
+const stretchX = R => (R && R.sx) || 1;
+const textW = (t, st, R) => { measureWith(st, R); return (measureCtx.measureText(t).width + spacingOf(R, st.size).ws * (t.match(/ /g) || []).length) * stretchX(R); };
 // put one styled piece on a line; with extra word spacing every word is its own piece so the gaps are exact everywhere
 function addHl(G, s, x, base, w) {   // highlighter band behind a piece of text
   if (!s.hl || !(w > 0)) return;
@@ -7902,7 +7903,7 @@ function addHl(G, s, x, base, w) {   // highlighter band behind a piece of text
   G.addChild(h);
 }
 function addPiece(G, R, s, x, base) {
-  const ws = spacingOf(R, s.size).ws, mk = (txt, px) => { const pt = new paper.PointText({ point: [px, base], content: txt, fontFamily: s.font, fontSize: s.size, fontWeight: (s.italic ? 'italic ' : '') + fw(s), fillColor: s.color, insert: false }); pt.data.ls = spacingOf(R, s.size).ls; if (s.hl) pt.data.hl = s.hl; G.addChild(pt); };
+  const ws = spacingOf(R, s.size).ws, mk = (txt, px) => { const pt = new paper.PointText({ point: [px, base], content: txt, fontFamily: s.font, fontSize: s.size, fontWeight: (s.italic ? 'italic ' : '') + fw(s), fillColor: s.color, insert: false }); pt.data.ls = spacingOf(R, s.size).ls; if (s.hl) pt.data.hl = s.hl; if (stretchX(R) !== 1) pt.scale(stretchX(R), 1, pt.point); G.addChild(pt); };
   if (!ws) { mk(s.text, x); return; }
   for (const part of s.text.split(/( +)/)) { if (!part) continue; if (part.trim()) mk(part, x); x += textW(part, s, R); }
 }
@@ -7917,6 +7918,14 @@ function vMetrics(font) {   // font = a CSS font string; returns { cap, desc } i
     if (document.fonts && document.fonts.status === 'loaded') _vm.set(font, m);
   }
   return m;
+}
+function bakeTextScale(G) {
+  const t = G.children.find(c => c instanceof paper.PointText && c.content.trim()) || G.children.find(c => c instanceof paper.PointText);
+  if (!t) return;
+  const R = G.data.rich, fy = Math.abs(t.scaling.y) || 1, fx = (Math.abs(t.scaling.x) || 1) / stretchX(R) / fy;
+  if (Math.abs(fy - 1) > 0.001) R.runs.forEach(r => { r.size = Math.round(r.size * fy * 100) / 100; });
+  if (Math.abs(fx - 1) > 0.001) R.sx = Math.round(stretchX(R) * fx * 1000) / 1000;
+  if (R.sx && Math.abs(R.sx - 1) < 0.002) delete R.sx;
 }
 function measureReset() { measureCtx.letterSpacing = '0px'; }
 // drawn letters (and their bounds) honour the spacing stored on each line piece
@@ -7993,6 +8002,7 @@ function editorWordTops(G) {
 }
 function layoutBoxText(G, frame) {
   const R = G.data.rich, pad = R.pad !== undefined ? R.pad : 0;
+  bakeTextScale(G);
   let box = frame.bounds;
   G.children.filter(c => c !== frame).forEach(c => c.remove());
   const maxW = Math.max(4, box.width - pad * 2);
@@ -8090,8 +8100,7 @@ function layoutRich(G) {
   const old = G.children.filter(c => c instanceof paper.PointText);
   const tl = old.length ? G.bounds.topLeft : new Point(R.at || [0, 0]);
   let sc = 1, rot = 0;
-  if (old.length) { sc = Math.abs(old[0].scaling.x) || 1; rot = old[0].rotation || 0; }
-  if (Math.abs(sc - 1) > 0.001) R.runs.forEach(r => { r.size = Math.round(r.size * sc * 100) / 100; });
+  if (old.length) { rot = old[0].rotation || 0; bakeTextScale(G); }
   G.removeChildren();
   const lines = [[]];
   for (const r of R.runs) r.text.split('\n').forEach((t, i) => { if (i) lines.push([]); if (t) lines[lines.length - 1].push({ ...r, text: t }); });
@@ -8123,7 +8132,7 @@ function makeRich(at, runs, align) {
 }
 function runOfPointText(t) {
   const w = String(t.fontWeight);
-  return { text: t.content, font: t.fontFamily, size: Math.round(t.fontSize * (Math.abs(t.scaling.x) || 1) * 100) / 100,
+  return { text: t.content, font: t.fontFamily, size: Math.round(t.fontSize * (Math.abs(t.scaling.y) || 1) * 100) / 100,
     hl: (t.data && t.data.hl) || '', wt: (w.match(/[1-9]00/) || [/bold/.test(w) ? 700 : 400])[0] * 1, bold: /bold|[6-9]00/.test(w), italic: /italic/.test(w), color: t.fillColor ? t.fillColor.toCSS(true) : '#000000' };
 }
 // older single-style text becomes rich text the first time it is edited or restyled
@@ -8221,7 +8230,7 @@ function syncFromEditor() {
 function placeEditor() {
   if (!textEdit) return;
   const { G, el } = textEdit, z = view.zoom;
-  el.style.transform = `scale(${z})`;   // laid out at the real text size (so letters land exactly where the canvas draws them), then zoomed
+  el.style.transform = `scale(${z * stretchX(G.data.rich)}, ${z})`;   // laid out at the real text size (so letters land exactly where the canvas draws them), then zoomed
   const fr = frameOf(G), texts = G.children.filter(c => c instanceof paper.PointText), R = G.data.rich, LHe = lineH(R);
   el.style.lineHeight = LHe; el.style.letterSpacing = ((R.ls || 0) / 100) + 'em'; el.style.wordSpacing = ((R.ws || 0) / 100) + 'em';
   // the top of the first line of text (box text may sit in the middle or at the bottom of its box)
@@ -8234,7 +8243,7 @@ function placeEditor() {
   if (fr) {
     const pad = G.data.rich.pad !== undefined ? G.data.rich.pad : 0;
     tl = new Point(fr.bounds.left + pad, texts.length && texts.some(t => t.content.trim()) ? firstTop() : fr.bounds.top + pad);
-    el.style.width = Math.max(4, fr.bounds.width - pad * 2) + 'px';
+    el.style.width = Math.max(4, fr.bounds.width - pad * 2) / stretchX(G.data.rich) + 'px';
   } else if (texts.length) tl = new Point(Math.min(...texts.map(t => t.point.x)), firstTop());
   else tl = G.bounds.topLeft;
   const p = view.projectToView(tl);
@@ -8278,7 +8287,7 @@ function textAt(runs, at, src, align) {
   if (t0) G.translate(at.subtract(t0.point));
   G.name = 'Text'; G.opacity = src.opacity; G.blendMode = src.blendMode;
   const SR = src.data.rich;
-  if (SR && (SR.ls || SR.ws || SR.lh)) { G.data.rich.ls = SR.ls; G.data.rich.ws = SR.ws; G.data.rich.lh = SR.lh; layoutRich(G); const t1 = G.children.find(c => c instanceof paper.PointText); if (t1) G.translate(at.subtract(t1.point)); }
+  if (SR && (SR.ls || SR.ws || SR.lh || SR.sx)) { G.data.rich.ls = SR.ls; G.data.rich.ws = SR.ws; G.data.rich.lh = SR.lh; G.data.rich.sx = SR.sx; layoutRich(G); const t1 = G.children.find(c => c instanceof paper.PointText); if (t1) G.translate(at.subtract(t1.point)); }
   if (src.data.effects) G.data.effects = JSON.parse(JSON.stringify(src.data.effects)).map(e => ({ ...e, id: newId() }));
   G.insertAbove(src);
   return G;
@@ -8290,8 +8299,8 @@ function disperseWords() {
   const made = [];
   for (const t of texts) {
     const run = runOfPointText(t), sc = Math.abs(t.scaling.x) || 1;
-    measureCtx.font = cssFont({ ...run, size: run.size / sc });
-    measureCtx.letterSpacing = ((t.data.ls || 0) / sc) + 'px';
+    measureCtx.font = cssFont({ ...run, size: t.fontSize });
+    measureCtx.letterSpacing = (t.data.ls || 0) + 'px';
     let x = 0;
     for (const part of t.content.split(/(\s+)/)) {
       if (!part) continue;
@@ -8341,7 +8350,7 @@ function splitHighlighted() {
     }
   }
   const run = (f, text) => ({ ...runOfPointText(f.t), text });
-  const leftOf = (t, upto) => { measureCtx.font = cssFont(runOfPointText(t)); measureCtx.letterSpacing = (t.data.ls || 0) + 'px'; const w = measureCtx.measureText(t.content.slice(0, upto)).width; measureReset(); return w; };
+  const leftOf = (t, upto) => { measureCtx.font = cssFont(runOfPointText(t)); measureCtx.letterSpacing = (t.data.ls || 0) + 'px'; const w = measureCtx.measureText(t.content.slice(0, upto)).width * (Math.abs(t.scaling.x) || 1); measureReset(); return w; };
   const align = G.data.rich.align || 'left', made = [[], [], []];
   for (const p of [0, 1, 2]) {
     let group = null;
@@ -8518,7 +8527,7 @@ function updateTextPanel() {
   $('#txtBoxToggle').disabled = !selTexts().length;
   $('#txtCenterBox').disabled = !selTexts().length && !textEdit;
   $('#txtEdit').disabled = $('#txtShape').disabled = !ts.length;
-  $('#txtHint').textContent = textEdit ? (textEdit.range && !textEdit.range.collapsed ? 'Styling the highlighted part' : 'Highlight part of the text to style just that') : '';
+  $('#txtHint').textContent = textEdit ? (textEdit.range && !textEdit.range.collapsed ? 'Styling the highlighted part' : 'Highlight part of the text to style just that') : ts.length ? 'Handles: drag = resize the box · Shift+drag = stretch the letters · Ctrl+drag = letter size' : '';
   suppress = false;
 }
 // ---- font picker with live preview: hover, scroll or arrow through the list to see it on the text ----
