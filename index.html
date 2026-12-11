@@ -435,6 +435,12 @@
   #fxStack{display:flex;flex-direction:column;gap:4px}
   .fxc{border:1px solid var(--line);border-radius:6px;background:var(--panel2)}
   .fxc.open{border-color:#4a4d56}
+  .fxc .grip{width:12px;height:20px;display:grid;place-items:center;color:var(--muted);cursor:grab;flex:none;touch-action:none;opacity:.6}
+  .fxc .grip:hover{opacity:1;color:var(--text)}
+  .fxc .grip svg{width:8px;height:12px}
+  .fxc.dragging{opacity:.55}
+  #fxStack.reordering .fxc-h{cursor:grabbing}
+  .fx-drop{height:2px;background:var(--acc);border-radius:2px;margin:-1px 0;pointer-events:none}
   .fxc-h{display:flex;align-items:center;gap:1px;height:26px;padding:0 2px 0 3px;cursor:pointer}
   .fxc-h .nm{flex:1;font-weight:600;font-size:11.5px}
   .fxc.off .nm{opacity:.45;text-decoration:line-through}
@@ -6066,13 +6072,44 @@ function updateFxPanel() {
   stack.innerHTML = '';
   for (const e of effectsOf(T)) stack.appendChild(effectCard(T, e));
 }
+// drag an effect card by its grip to change the order the effects run in
+function fxDragStart(ev, T, id, card) {
+  if (ev.button) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const stack = $('#fxStack'), y0 = ev.clientY;
+  const line = document.createElement('div'); line.className = 'fx-drop';
+  let to = -1, moved = false;
+  const cards = () => [...stack.querySelectorAll('.fxc')];
+  const move = e => {
+    if (!moved && Math.abs(e.clientY - y0) < 4) return;
+    if (!moved) { moved = true; card.classList.add('dragging'); stack.classList.add('reordering'); }
+    const cs = cards();
+    to = cs.length;
+    for (let i = 0; i < cs.length; i++) { const r = cs[i].getBoundingClientRect(); if (e.clientY < r.top + r.height / 2) { to = i; break; } }
+    if (to < cs.length) stack.insertBefore(line, cs[to]); else stack.appendChild(line);
+  };
+  const up = () => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+    line.remove(); card.classList.remove('dragging'); stack.classList.remove('reordering');
+    if (!moved || to < 0) return;
+    const list = effectsOf(T).slice(), from = list.findIndex(x => x.id === id);
+    if (from < 0) return;
+    const [it] = list.splice(from, 1);
+    list.splice(to > from ? to - 1 : to, 0, it);
+    if (list.some((x, i) => x !== effectsOf(T)[i])) setEffects(T, list);
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+}
 function effectCard(T, e) {
   const def = EFFECTS[e.type], p = withDefaults(e), open = openEffect === e.id;
   const card = document.createElement('div');
   card.className = 'fxc' + (open ? ' open' : '') + (e.on === false ? ' off' : '');
   const head = document.createElement('div');
   head.className = 'fxc-h';
-  head.innerHTML = `<span class="ic caret">${CARET_ICON}</span><span class="nm"></span>`;
+  head.innerHTML = `<span class="grip" title="Drag to reorder — effects run top to bottom"><svg viewBox="0 0 8 12" fill="currentColor"><circle cx="2" cy="2" r="1.1"/><circle cx="6" cy="2" r="1.1"/><circle cx="2" cy="6" r="1.1"/><circle cx="6" cy="6" r="1.1"/><circle cx="2" cy="10" r="1.1"/><circle cx="6" cy="10" r="1.1"/></svg></span><span class="ic caret">${CARET_ICON}</span><span class="nm"></span>`;
+  card.dataset.fx = e.id;
+  head.querySelector('.grip').onpointerdown = ev => fxDragStart(ev, T, e.id, card);
+  head.querySelector('.grip').onclick = ev => ev.stopPropagation();
   head.querySelector('.nm').textContent = def.name;
   const btn = (cls, title, html, fn) => { const b = document.createElement('button'); b.className = 'ic ' + cls; b.title = title; b.innerHTML = html; b.onclick = ev => { ev.stopPropagation(); fn(); }; return b; };
   if (def.seed) head.appendChild(btn('', 'New random variation', SEED_ICON, () => setEffects(T, effectsOf(T).map(x => x.id === e.id ? { ...x, seed: newSeed() } : x))));
