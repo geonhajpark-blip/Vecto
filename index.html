@@ -16,7 +16,7 @@
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
     font:12.5px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
-  #app{--lw:210px;--pw:236px;display:grid;grid-template-columns:var(--lw) 1fr var(--pw);grid-template-rows:46px minmax(0,1fr);height:100vh}
+  #app{--lw:172px;--pw:236px;display:grid;grid-template-columns:var(--lw) 1fr var(--pw);grid-template-rows:46px minmax(0,1fr);height:100vh}
   #app.nopanel{grid-template-columns:var(--lw) 1fr 0}
   #app.noleft{grid-template-columns:0 1fr var(--pw)}
   #app.noleft.nopanel{grid-template-columns:0 1fr 0}
@@ -10059,9 +10059,9 @@ window.addEventListener('keydown', e => {
 // ---- resizable side bars and layer list ----
 (() => {
   const app = $('#app'), lyr = $('#lyrSec');
-  const LIM = { lw: [170, 460, 210], pw: [220, 480, 236] };
-  const load = k => { try { return +localStorage.getItem('vectra-' + k) || 0; } catch (e) { return 0; } };
-  const save = (k, v) => { try { localStorage.setItem('vectra-' + k, String(v)); } catch (e) {} };
+  const LIM = { lw: [140, 460, 172], pw: [220, 480, 236] };
+  const load = k => { try { return +localStorage.getItem('vectra-' + (k === 'lw' ? 'lw2' : k)) || 0; } catch (e) { return 0; } };
+  const save = (k, v) => { try { localStorage.setItem('vectra-' + (k === 'lw' ? 'lw2' : k), String(v)); } catch (e) {} };
   const setW = (k, v) => { const [a, b] = LIM[k]; v = Math.round(Math.max(a, Math.min(b, Math.min(v, innerWidth * .4)))); app.style.setProperty('--' + k, v + 'px'); return v; };
   const setH = v => { const max = Math.max(80, $('#objPanel').clientHeight - 120); v = Math.round(Math.max(60, Math.min(max, v))); lyr.style.maxHeight = 'none'; lyr.style.height = v + 'px'; return v; };
   ['lw', 'pw'].forEach(k => { const v = load(k); if (v) setW(k, v); });
