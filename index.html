@@ -8300,17 +8300,17 @@ function drawGrid() {
     // columns get a faint tint, like a layout grid in Figma
     for (let i = 0; i + 1 < G.xs.length; i += 2) {
       const r = new Path.Rectangle({ from: [G.xs[i], G.top], to: [G.xs[i + 1], G.bottom], insert: false });
-      r.fillColor = new paper.Color(0.16, 0.38, 1, 0.07); r.strokeColor = null; gridLayer.addChild(r);
+      r.fillColor = new paper.Color(0.16, 0.38, 1, 0.035); r.strokeColor = null; gridLayer.addChild(r);
     }
     // a soft light halo under a strong blue line keeps the grid readable on light and dark artwork
-    lines(pts, new paper.Color(1, 1, 1, 0.45), hair * 3);
-    lines(pts, new paper.Color(0.16, 0.38, 1, 0.95), hair * 1.25);
+    lines(pts, new paper.Color(1, 1, 1, 0.22), hair * 2.5);
+    lines(pts, new paper.Color(0.25, 0.42, 1, 0.6), hair);
     $('#gridInfo').textContent = `Cells ${Math.round(G.cw * 10) / 10} × ${Math.round(G.ch * 10) / 10} px`;
   }
   if (GRID.thirds) {
     const t = [1, 2].flatMap(k => [[[b.left + b.width * k / 3, b.top], [b.left + b.width * k / 3, b.bottom]], [[b.left, b.top + b.height * k / 3], [b.right, b.top + b.height * k / 3]]]);
-    lines(t, new paper.Color(1, 1, 1, 0.45), hair * 3.5);
-    lines(t, new paper.Color(1, 0.22, 0.22, 0.95), hair * 1.6);
+    lines(t, new paper.Color(1, 1, 1, 0.22), hair * 2.5);
+    lines(t, new paper.Color(1, 0.3, 0.3, 0.65), hair * 1.2);
   }
   if (GRID.golden) {
     const gold = new paper.Color(0.95, 0.66, 0.16, 0.85);
