@@ -530,6 +530,12 @@
   .txt-hint{color:var(--muted);font-size:11.5px;margin:-2px 0 5px}
   .txt-hint:empty{display:none}
   div.text-edit{white-space:pre-wrap;overflow:auto;max-height:220px;width:240px;line-height:1.3;cursor:text}
+  /* typing happens right on the text: the editor sits invisibly on top, only the caret and the highlight show */
+  div.text-edit.inplace{background:transparent;border:0;border-radius:0;box-shadow:none;padding:0;resize:none;max-height:none;overflow:visible;
+    width:auto;min-width:3px;min-height:0;line-height:1.2;white-space:pre;caret-color:#4f7cff;transform-origin:0 0}
+  div.text-edit.inplace.box{white-space:pre-wrap}
+  div.text-edit.inplace,div.text-edit.inplace *{color:transparent!important;-webkit-text-fill-color:transparent}
+  div.text-edit.inplace ::selection{background:rgba(79,124,255,.32)}
   #gridPop{position:fixed;z-index:40;width:250px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 14px 34px rgba(0,0,0,.5);
     padding:10px 12px;display:flex;flex-direction:column;gap:8px}
   #gridPop .gp-title{font-weight:650;font-size:12px}
@@ -1763,6 +1769,7 @@ function baseCursor() { setCursor(spaceDown ? 'grab' : (TOOL_CURSORS[state.tool]
 
 // ---------- Overlay (selection box, handles, previews) ----------
 function drawOverlay() {
+  if (textEdit) placeEditor();   // keep the in-place editor glued to the text when zooming or panning
   uiLayer.activate();
   uiLayer.removeChildren();
   handles = [];
@@ -7898,7 +7905,7 @@ function makeSpan(st, k) {
   const sp = document.createElement('span');
   sp.dataset.font = st.font; sp.dataset.size = st.size; sp.dataset.bold = st.bold ? '1' : '0'; sp.dataset.italic = st.italic ? '1' : '0'; sp.dataset.color = st.color;
   sp.style.fontFamily = st.font; sp.style.fontWeight = st.bold ? '700' : '400'; sp.style.fontStyle = st.italic ? 'italic' : 'normal';
-  sp.style.color = st.color; sp.style.fontSize = Math.max(9, Math.min(44, st.size * k)) + 'px';
+  sp.style.color = st.color; sp.style.fontSize = st.size * k + 'px';   // k = the view zoom: the same size as on the canvas
   return sp;
 }
 function styleOf(node, el) {
@@ -7934,9 +7941,24 @@ function syncFromEditor() {
 }
 function placeEditor() {
   if (!textEdit) return;
-  const p = view.projectToView(textEdit.G.bounds.bottomLeft), el = textEdit.el;
-  el.style.left = Math.max(4, Math.min(stage.clientWidth - 230, p.x)) + 'px';
-  el.style.top = Math.min(stage.clientHeight - 70, p.y + 8) + 'px';
+  const { G, el } = textEdit, z = view.zoom;
+  if (el._k !== z) {   // zoomed while typing: keep the invisible text the same size as the canvas text
+    el._k = z; el.style.fontSize = el._base.size * z + 'px';
+    el.querySelectorAll('span[data-size]').forEach(sp => sp.style.fontSize = +sp.dataset.size * z + 'px');
+  }
+  const fr = frameOf(G), texts = G.children.filter(c => c instanceof paper.PointText);
+  let tl;
+  if (fr) {
+    const pad = G.data.rich.pad !== undefined ? G.data.rich.pad : 8;
+    tl = fr.bounds.topLeft.add(pad); el.style.width = Math.max(4, fr.bounds.width - pad * 2) * z + 'px';
+  } else if (texts.length) {
+    const y0 = texts[0].point.y, first = texts.filter(t => Math.abs(t.point.y - y0) < 0.01);
+    const big = Math.max(...first.map(t => t.fontSize));
+    tl = new Point(Math.min(...texts.map(t => t.point.x)), y0 - big * 0.92);
+  } else tl = G.bounds.topLeft;
+  const p = view.projectToView(tl);
+  el.style.left = p.x + 'px'; el.style.top = p.y + 'px';
+  el.style.textAlign = G.data.rich.align || 'left';
 }
 function editText(t, isNew) {
   finishTextEdit();
@@ -7944,12 +7966,12 @@ function editText(t, isNew) {
   layoutRich(G); // bake any scaling into the run sizes before editing
   selection = [G];
   const runs = G.data.rich.runs;
-  const k = Math.min(1, 26 / Math.max(...runs.map(r => r.size), 1));
+  const k = view.zoom;
   const el = document.createElement('div');
-  el.className = 'text-edit'; el.contentEditable = 'true'; el.spellcheck = false;
+  el.className = 'text-edit inplace' + (frameOf(G) ? ' box' : ''); el.contentEditable = 'true'; el.spellcheck = false;
   el._base = { ...(runs[0] || baseRun()) }; delete el._base.text;
   el._k = k;
-  el.style.fontFamily = el._base.font; el.style.fontSize = Math.max(9, Math.min(44, el._base.size * k)) + 'px'; el.style.color = el._base.color;
+  el.style.fontFamily = el._base.font; el.style.fontSize = el._base.size * k + 'px'; el.style.color = el._base.color; el.style.fontWeight = el._base.bold ? '700' : '400'; el.style.fontStyle = el._base.italic ? 'italic' : 'normal';
   if (!isNew) for (const r of runs) { if (!r.text) continue; const sp = makeSpan(r, k); sp.textContent = r.text; el.append(sp); }
   stage.appendChild(el);
   textEdit = { G, el, range: null };
