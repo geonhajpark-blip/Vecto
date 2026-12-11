@@ -544,7 +544,7 @@
   div.text-edit{white-space:pre-wrap;overflow:auto;max-height:220px;width:240px;line-height:1.3;cursor:text}
   /* typing happens right on the text: the editor sits invisibly on top, only the caret and the highlight show */
   div.text-edit.inplace{background:transparent;transform-origin:0 0;border:0;border-radius:0;box-shadow:none;padding:0;resize:none;max-height:none;overflow:visible;
-    width:auto;min-width:3px;min-height:0;line-height:1.2;white-space:pre;caret-color:#4f7cff;transform-origin:0 0}
+    width:auto;min-width:3px;min-height:0;line-height:1.2;white-space:pre;caret-color:#111;transform-origin:0 0}
   div.text-edit.inplace.box{white-space:pre-wrap}
   div.text-edit.inplace,div.text-edit.inplace *{color:transparent!important;-webkit-text-fill-color:transparent}
   div.text-edit.inplace ::selection{background:rgba(79,124,255,.32)}
@@ -1830,7 +1830,8 @@ function drawOverlay() {
   // selection outlines step aside while you tune settings in the right panel, or when hidden with ⌘H
   if (selection.length && state.tool !== 'direct' && !edgesHidden() && !persp && !casState) {
     if (selection.length > 1) selection.forEach(i => new Path.Rectangle({ rectangle: i.bounds, strokeColor: colorOf(i), strokeWidth: zz, opacity: 0.6 }));
-    const b = selBounds();
+    // while typing, the box stands a little away from the letters so the blinking cursor is never hidden under its edge
+    const b = textEdit && selection.length === 1 && selection[0] === textEdit.G && !frameOf(textEdit.G) ? selBounds().expand(12 * zz) : selBounds();
     const SC = colorOf(selection[selection.length - 1]);
     // trace the real outline of selected shapes so their form stays readable even when effects hide it
     for (const it of selection) {
@@ -2207,6 +2208,8 @@ const Tools = {
             setCursor('grabbing');
           } else {
             drag = { type: 'scale', name: h.name, orig: selBounds(), moved: false };
+            { const o = drag.orig, n = h.name, at = new Point(n.includes('w') ? o.left : n.includes('e') ? o.right : o.center.x, n.includes('n') ? o.top : n.includes('s') ? o.bottom : o.center.y);
+              drag.grab = h.point.subtract(at); }   // drag from where the handle was grabbed: no jump when it sits a little off the edge
             // text handles: plain drag = resize the box (words re-wrap, letters unchanged);
             // Shift = stretch the letters like an image (narrower / wider / taller); Ctrl (⌘) = change the letter size
             const hasText = selection.some(isText);
@@ -2262,7 +2265,7 @@ const Tools = {
         const d = t.subtract(drag.applied);
         if (!d.isZero()) { if (moveSel(d) && !drag.lockToast) { drag.lockToast = true; toast('Position locked on ' + (selection.every(i => i.data.lockX && i.data.lockY) ? 'X and Y' : selection.some(i => i.data.lockX) ? 'X' : 'Y') + ' (Transform panel)'); } drag.applied = t; drag.moved = true; }
       } else if (drag.type === 'scale') {
-        p = snapPt(p);
+        p = snapPt(drag.grab ? p.subtract(drag.grab) : p);
         // dragging a handle past the opposite edge mirrors (flips) the selection, like Illustrator
         const o = drag.orig, n = drag.name;
         drag.flipX = drag.flipX || false; drag.flipY = drag.flipY || false;
@@ -8238,6 +8241,7 @@ function syncFromEditor() {
 function placeEditor() {
   if (!textEdit) return;
   const { G, el } = textEdit, z = view.zoom;
+  el.style.caretColor = (el._base && el._base.color) || '#111';   // the cursor is the colour of the text, like in a document
   el.style.transform = `scale(${z * stretchX(G.data.rich)}, ${z})`;   // laid out at the real text size (so letters land exactly where the canvas draws them), then zoomed
   const fr = frameOf(G), texts = G.children.filter(c => c instanceof paper.PointText), R = G.data.rich, LHe = lineH(R);
   el.style.lineHeight = LHe; el.style.letterSpacing = ((R.ls || 0) / 100) + 'em'; el.style.wordSpacing = ((R.ws || 0) / 100) + 'em';
