@@ -3190,10 +3190,14 @@ canvas.addEventListener('contextmenu', e => {
   else if (!h && selection.length && !selBounds().contains(toProject(e))) { selection = []; refresh(); }
   openCtxMenu(e.clientX, e.clientY);
 });
-function openCtxMenu(x, y) {
+function openCtxMenu(x, y, editing) {
   const n = selection.length, groups = selection.some(i => i instanceof Group || (i instanceof CompoundPath && i.children.length > 1));
   const mg = n === 1 && isMaskGroup(selection[0]);
+  const hl = editing && textEdit && textEdit.range && !textEdit.range.collapsed && textEdit.el.contains(textEdit.range.commonAncestorContainer);
   const items = [
+    ...(editing ? [['splitHl', 'Make highlighted words a new text', '', !!hl], ['dispWords', 'Disperse into separate words', '', true], '-'] : []),
+    ['dispWords', 'Disperse into separate words', '', !editing && n === 1 && isText(selection[0])],
+    '-',
     ['group', 'Group', '⌘G', n >= 1],
     ['ungroup', 'Ungroup', '⇧⌘G', groups],
     '-',
@@ -3224,7 +3228,7 @@ function openCtxMenu(x, y) {
 $('#ctxMenu').addEventListener('click', e => {
   const b = e.target.closest('button[data-a]'); if (!b || b.disabled) return;
   $('#ctxMenu').hidden = true;
-  ({ group, ungroup, unite: () => pathfinder('unite'), join: joinPoints, clean: cleanUpPoints, clip: () => makeMask('clip'), luma: () => makeMask('luma'), release: releaseMasks, dup: duplicate,
+  ({ splitHl: splitHighlighted, dispWords: () => { if (textEdit) finishTextEdit(); disperseWords(); }, group, ungroup, unite: () => pathfinder('unite'), join: joinPoints, clean: cleanUpPoints, clip: () => makeMask('clip'), luma: () => makeMask('luma'), release: releaseMasks, dup: duplicate,
      front: () => arrange('front'), back: () => arrange('back'), all: selectAll, del: deleteSel })[b.dataset.a]();
 });
 $('#ctxMenu').addEventListener('contextmenu', e => e.preventDefault());
@@ -7982,6 +7986,7 @@ function editText(t, isNew) {
   textEdit = { G, el, range: null };
   placeEditor();
   el.oninput = () => syncFromEditor();
+  el.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); const s = window.getSelection(); if (s.rangeCount && el.contains(s.anchorNode)) textEdit.range = s.getRangeAt(0).cloneRange(); openCtxMenu(e.clientX, e.clientY, true); };
   el.onkeydown = e => {
     e.stopPropagation();
     if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); finishTextEdit(); }
@@ -7991,6 +7996,86 @@ function editText(t, isNew) {
   const r = document.createRange(); r.selectNodeContents(el); r.collapse(false);
   const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
   updateTextPanel();
+}
+// ---- Disperse: break a text into separate texts ----
+// a new text with these runs whose first letter sits on the baseline point `at`
+function textAt(runs, at, src) {
+  const G = makeRich(new Point(0, 0), runs, 'left');
+  const t0 = G.children.find(c => c instanceof paper.PointText);
+  if (t0) G.translate(at.subtract(t0.point));
+  G.name = 'Text'; G.opacity = src.opacity; G.blendMode = src.blendMode;
+  if (src.data.effects) G.data.effects = JSON.parse(JSON.stringify(src.data.effects)).map(e => ({ ...e, id: newId() }));
+  G.insertAbove(src);
+  return G;
+}
+// every word of the selected text becomes its own text, left exactly where it was
+function disperseWords() {
+  const T = selection.find(isText); if (!T) return;
+  const texts = T instanceof paper.PointText ? [T] : T.children.filter(c => c instanceof paper.PointText && c.content.trim());
+  const made = [];
+  for (const t of texts) {
+    const run = runOfPointText(t), sc = Math.abs(t.scaling.x) || 1;
+    measureCtx.font = cssFont({ ...run, size: run.size / sc });
+    let x = 0;
+    for (const part of t.content.split(/(\s+)/)) {
+      if (!part) continue;
+      const w = measureCtx.measureText(part).width * sc;
+      if (part.trim()) {
+        const at = t.point.add(new Point(x, 0).rotate(t.rotation || 0));
+        const G = textAt([{ ...run, text: part }], at, T.parent ? T : t);
+        if (t.rotation) G.rotate(t.rotation, at);
+        made.push(G);
+      }
+      x += w;
+    }
+  }
+  if (!made.length) return;
+  T.remove();
+  selection = made;
+  commit();
+  toast(`Dispersed into ${made.length} text${made.length === 1 ? '' : 's'} — move each one on its own`);
+}
+// the highlighted words become their own text; the words before and after stay exactly where they are
+function splitHighlighted() {
+  if (!textEdit) return;
+  const { G, el } = textEdit, rg = textEdit.range;
+  if (!rg || rg.collapsed) return;
+  const pre = document.createRange(); pre.selectNodeContents(el); pre.setEnd(rg.startContainer, rg.startOffset);
+  const a = pre.toString().length, b = a + rg.toString().length;
+  const sr = stage.getBoundingClientRect();
+  const runs = parseEditor(el), parts = [[], [], []];
+  let pos = 0;
+  for (const r of runs) {
+    const t = r.text, s0 = pos; pos += t.length;
+    const i0 = Math.max(0, Math.min(t.length, a - s0)), i1 = Math.max(0, Math.min(t.length, b - s0));
+    [t.slice(0, i0), t.slice(i0, i1), t.slice(i1)].forEach((x, k) => { if (x) parts[k].push({ ...r, text: x }); });
+  }
+  const trim = list => { list = mergeRuns(list.map(r => ({ ...r }))); while (list.length && !list[0].text.replace(/^[\s]+/, '')) list.shift(); if (list.length) list[0].text = list[0].text.replace(/^[\s]+/, ''); while (list.length && !list[list.length - 1].text.replace(/[\s]+$/, '')) list.pop(); if (list.length) list[list.length - 1].text = list[list.length - 1].text.replace(/[\s]+$/, ''); return list; };
+  // where a piece starts on screen: the first letter after any leading spaces
+  const startOf = (from, list) => {
+    const r = document.createRange(); r.selectNodeContents(el);
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n, seen = 0, done = false;
+    while (!done && (n = w.nextNode())) { for (let i = 0; i < n.data.length; i++, seen++) if (seen >= from && n.data[i].trim()) { r.setStart(n, i); r.setEnd(n, i + 1); done = true; break; } }
+    if (!done) return null;
+    const box = r.getBoundingClientRect(), size = list[0].size;
+    return view.viewToProject(new Point(box.left - sr.left, box.top - sr.top)).add(new Point(0, size * 0.92 + (box.height / view.zoom - size * 1.2) / 2));
+  };
+  const before = trim(parts[0]), mid = trim(parts[1]), after = trim(parts[2]);
+  if (!mid.length) return;
+  const atMid = startOf(a, mid), atAfter = after.length ? startOf(b, after) : null;
+  const t0 = G.children.find(c => c instanceof paper.PointText), keepAt = t0 && t0.point.clone();
+  textEdit = null; el.remove();
+  const made = [];
+  if (atAfter) made.push(textAt(after, atAfter, G));
+  const N = atMid ? textAt(mid, atMid, G) : null;
+  if (before.length) {
+    G.data.rich.runs = before; layoutRich(G);
+    const t1 = G.children.find(c => c instanceof paper.PointText);
+    if (keepAt && t1 && !frameOf(G)) G.translate(keepAt.subtract(t1.point));   // the first words don't move
+  } else G.remove();
+  selection = N ? [N] : made;
+  commit();
+  toast('Highlighted words are now their own text');
 }
 function finishTextEdit() {
   if (!textEdit) return;
@@ -8010,7 +8095,7 @@ document.addEventListener('selectionchange', () => {
 });
 // clicking anywhere except the editor, the panels or the font list ends editing (the canvas handles its own clicks)
 document.addEventListener('pointerdown', e => {
-  if (textEdit && !e.target.closest('.text-edit, #panel, #fontPop, #canvas')) finishTextEdit();
+  if (textEdit && !e.target.closest('.text-edit, #panel, #fontPop, #canvas, #ctxMenu')) finishTextEdit();
 }, true);
 function splitRangeTextNodes(range, root) {
   let sc = range.startContainer, so = range.startOffset, ec = range.endContainer, eo = range.endOffset;
