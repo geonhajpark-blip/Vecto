@@ -540,7 +540,7 @@
   .txt-hint:empty{display:none}
   div.text-edit{white-space:pre-wrap;overflow:auto;max-height:220px;width:240px;line-height:1.3;cursor:text}
   /* typing happens right on the text: the editor sits invisibly on top, only the caret and the highlight show */
-  div.text-edit.inplace{background:transparent;border:0;border-radius:0;box-shadow:none;padding:0;resize:none;max-height:none;overflow:visible;
+  div.text-edit.inplace{background:transparent;transform-origin:0 0;border:0;border-radius:0;box-shadow:none;padding:0;resize:none;max-height:none;overflow:visible;
     width:auto;min-width:3px;min-height:0;line-height:1.2;white-space:pre;caret-color:#4f7cff;transform-origin:0 0}
   div.text-edit.inplace.box{white-space:pre-wrap}
   div.text-edit.inplace,div.text-edit.inplace *{color:transparent!important;-webkit-text-fill-color:transparent}
@@ -1039,6 +1039,8 @@
         <label class="field" title="Space between letters (% of the letter size; negative = tighter)"><span>A↔A</span><input type="number" id="txtLs" min="-50" max="200" step="1"></label>
         <label class="field" title="Extra space between words (% of the letter size)"><span>W↔W</span><input type="number" id="txtWs" min="-50" max="400" step="5"></label>
         <label class="field" title="Space between lines (× the letter size; 1.2 is normal)"><span>↕</span><input type="number" id="txtLh" min="0.5" max="5" step="0.05"></label></div>
+      <div class="row hl-row"><button class="btn mini" id="txtHl" style="flex:1;justify-content:center" title="Highlighter: a colour band behind the text (or just the highlighted words while typing)">Highlight</button>
+        <input type="color" id="txtHlColor" value="#ffe14d" title="Highlighter colour"><button class="ib" id="txtHlOff" title="Remove the highlighter" style="width:26px;flex:none">✕</button></div>
       <div class="row case-row">
         <button class="ib" id="txtUpper" title="ALL CAPS">AA</button><button class="ib" id="txtLower" title="lowercase">aa</button><button class="ib" id="txtTitle" title="Title Case">Aa</button></div>
       <div class="row" id="txtVRow" hidden><div class="seg sm" id="txtVAlign" style="margin:0;flex:1"><button data-va="top" title="Text at the top of the box">Top</button><button data-va="middle" title="Text in the middle of the box">Middle</button><button data-va="bottom" title="Text at the bottom of the box">Bottom</button></div></div>
@@ -7873,7 +7875,7 @@ const FONTS = [
   ['Permanent Marker', '"Permanent Marker", cursive'], ['Pacifico', '"Pacifico", cursive'], ['Playfair Display', '"Playfair Display", serif'], ['Space Mono', '"Space Mono", monospace'],
 ];
 const TXT = { font: FONTS[0][1], size: 48, bold: false, italic: false, align: 'left' };
-const RUN_KEYS = ['font', 'size', 'bold', 'wt', 'italic', 'color'];
+const RUN_KEYS = ['font', 'size', 'bold', 'wt', 'italic', 'color', 'hl'];
 const fw = r => +(r.wt || (r.bold ? 700 : 400));   // font weight 100 (thin) … 900 (black)
 const isRich = i => !!(i instanceof Group && i.data && i.data.rich);
 const isText = i => i instanceof paper.PointText || isRich(i);
@@ -7881,7 +7883,8 @@ const selTexts = () => selection.filter(isText);
 const weightOf = (bold, italic) => (italic ? 'italic ' : '') + (bold ? 'bold' : 'normal');
 const sameStyle = (a, b) => RUN_KEYS.every(k => a[k] === b[k]);
 const cssFont = r => `${r.italic ? 'italic ' : ''}${fw(r)} ${r.size}px ${r.font}`;
-const measureCtx = mkCanvas(1, 1).getContext('2d');
+// measuring canvas: it must be in the page, a detached canvas measures text slightly narrower than the browser draws it
+const measureCtx = (() => { const c = mkCanvas(1, 1); c.style.display = 'none'; c.setAttribute('aria-hidden', 'true'); document.body.appendChild(c); return c.getContext('2d'); })();
 // letter / word / line spacing of a text (data.rich.ls, ws: % of the font size; lh: line height ×)
 const spacingOf = (R, size) => ({ ls: size * ((R && R.ls) || 0) / 100, ws: size * ((R && R.ws) || 0) / 100 });
 const lineH = R => (R && R.lh) || 1.2;
@@ -7889,8 +7892,14 @@ function measureWith(st, R) { measureCtx.font = cssFont(st); measureCtx.letterSp
 // width of a piece of text including the extra space between words (the canvas leaves that out when measuring)
 const textW = (t, st, R) => { measureWith(st, R); return measureCtx.measureText(t).width + spacingOf(R, st.size).ws * (t.match(/ /g) || []).length; };
 // put one styled piece on a line; with extra word spacing every word is its own piece so the gaps are exact everywhere
+function addHl(G, s, x, base, w) {   // highlighter band behind a piece of text
+  if (!s.hl || !(w > 0)) return;
+  const h = new Path.Rectangle({ rectangle: new Rectangle(x, base - s.size * 0.86, w, s.size * 1.12), insert: false });
+  h.fillColor = s.hl; h.data.hlBand = true; h.name = 'Highlight';
+  G.addChild(h);
+}
 function addPiece(G, R, s, x, base) {
-  const ws = spacingOf(R, s.size).ws, mk = (txt, px) => { const pt = new paper.PointText({ point: [px, base], content: txt, fontFamily: s.font, fontSize: s.size, fontWeight: (s.italic ? 'italic ' : '') + fw(s), fillColor: s.color, insert: false }); pt.data.ls = spacingOf(R, s.size).ls; G.addChild(pt); };
+  const ws = spacingOf(R, s.size).ws, mk = (txt, px) => { const pt = new paper.PointText({ point: [px, base], content: txt, fontFamily: s.font, fontSize: s.size, fontWeight: (s.italic ? 'italic ' : '') + fw(s), fillColor: s.color, insert: false }); pt.data.ls = spacingOf(R, s.size).ls; if (s.hl) pt.data.hl = s.hl; G.addChild(pt); };
   if (!ws) { mk(s.text, x); return; }
   for (const part of s.text.split(/( +)/)) { if (!part) continue; if (part.trim()) mk(part, x); x += textW(part, s, R); }
 }
@@ -7905,7 +7914,21 @@ function measureReset() { measureCtx.letterSpacing = '0px'; }
     ctx.letterSpacing = d.ls + 'px';
     try { return fn(); } finally { ctx.letterSpacing = a; }
   };
-  P._draw = function (ctx) { return withSp(this, ctx, () => draw.apply(this, arguments)); };
+  P._draw = function (ctx) {
+    return withSp(this, ctx, () => {
+      const r = draw.apply(this, arguments);
+      const wt = +((String(this.fontWeight).match(/[1-9]00/) || [400])[0]);
+      if (wt <= 300 && this._content && ctx.getTransform) {   // Thin / Extralight / Light: canvas draws hairlines fainter than the browser does
+        const m = ctx.getTransform(), sc = Math.hypot(m.a, m.b) || 1, lead = this._style.getLeading(), lines = this._lines || [this._content];
+        ctx.save();
+        ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = (wt <= 100 ? 0.6 : wt <= 200 ? 0.45 : 0.3) / sc; ctx.lineJoin = 'round';
+        ctx.translate(0, -lead * lines.length);
+        for (const l of lines) { ctx.strokeText(l, 0, 0); ctx.translate(0, lead); }
+        ctx.restore();
+      }
+      return r;
+    });
+  };
   P._getBounds = function () { const v = this.getView(); return withSp(this, v && v._context, () => bounds.apply(this, arguments)); };
 })();
 function baseRun() {
@@ -7997,6 +8020,7 @@ function layoutBoxText(G, frame) {
     let x = R.align === 'center' ? box.center.x - l.w / 2 : R.align === 'right' ? box.right - pad - l.w : box.left + pad;
     const base = y + l.h * 0.82;
     for (const s of l.segs) {
+      addHl(G, s, x, base, s.w);
       addPiece(G, R, s, x, base);
       x += s.w;
     }
@@ -8055,6 +8079,7 @@ function layoutRich(G) {
     let x = R.align === 'center' ? -lineW / 2 : R.align === 'right' ? -lineW : 0;
     const base = y + maxSize * 0.92;
     segs.forEach((s, i) => {
+      addHl(G, s, x, base, widths[i]);
       addPiece(G, R, s, x, base);
       x += widths[i];
     });
@@ -8073,7 +8098,7 @@ function makeRich(at, runs, align) {
 function runOfPointText(t) {
   const w = String(t.fontWeight);
   return { text: t.content, font: t.fontFamily, size: Math.round(t.fontSize * (Math.abs(t.scaling.x) || 1) * 100) / 100,
-    wt: (w.match(/[1-9]00/) || [/bold/.test(w) ? 700 : 400])[0] * 1, bold: /bold|[6-9]00/.test(w), italic: /italic/.test(w), color: t.fillColor ? t.fillColor.toCSS(true) : '#000000' };
+    hl: (t.data && t.data.hl) || '', wt: (w.match(/[1-9]00/) || [/bold/.test(w) ? 700 : 400])[0] * 1, bold: /bold|[6-9]00/.test(w), italic: /italic/.test(w), color: t.fillColor ? t.fillColor.toCSS(true) : '#000000' };
 }
 // older single-style text becomes rich text the first time it is edited or restyled
 function toRich(t) {
@@ -8112,11 +8137,25 @@ function loadFont(family, weight) {
 
 // ---- editor: a formatting-aware box; highlight part of the text and style just that part ----
 let textEdit = null; // { G, el, range }
+// how far below the top of a line the browser puts the baseline, for this font, size and line height (measured once and remembered)
+const _baseCache = new Map();
+function domBaseline(st, lh) {
+  const key = [st.font, st.size, fw(st), st.italic, lh].join('|');
+  if (_baseCache.has(key)) return _baseCache.get(key);
+  const d = document.createElement('div'), pr = document.createElement('span');
+  Object.assign(d.style, { position: 'absolute', left: '-9999px', top: '0', visibility: 'hidden', whiteSpace: 'pre', lineHeight: String(lh), fontFamily: st.font, fontSize: st.size + 'px', fontWeight: String(fw(st)), fontStyle: st.italic ? 'italic' : 'normal' });
+  Object.assign(pr.style, { display: 'inline-block', width: '0', height: '0', verticalAlign: 'baseline' });
+  d.append('Hg', pr); document.body.appendChild(d);
+  const v = pr.getBoundingClientRect().top - d.getBoundingClientRect().top;
+  d.remove();
+  if (document.fonts && document.fonts.status === 'loaded') _baseCache.set(key, v);
+  return v;
+}
 function makeSpan(st, k) {
   const sp = document.createElement('span');
-  sp.dataset.font = st.font; sp.dataset.size = st.size; sp.dataset.bold = st.bold ? '1' : '0'; sp.dataset.wt = fw(st); sp.dataset.italic = st.italic ? '1' : '0'; sp.dataset.color = st.color;
+  sp.dataset.font = st.font; sp.dataset.size = st.size; sp.dataset.bold = st.bold ? '1' : '0'; sp.dataset.wt = fw(st); sp.dataset.hl = st.hl || ''; sp.dataset.italic = st.italic ? '1' : '0'; sp.dataset.color = st.color;
   sp.style.fontFamily = st.font; sp.style.fontWeight = String(fw(st)); sp.style.fontStyle = st.italic ? 'italic' : 'normal';
-  sp.style.color = st.color; sp.style.fontSize = st.size * k + 'px';   // k = the view zoom: the same size as on the canvas
+  sp.style.color = st.color; sp.style.fontSize = st.size + 'px';   // same size as the canvas text; the editor itself is scaled to the zoom
   return sp;
 }
 function styleOf(node, el) {
@@ -8127,6 +8166,7 @@ function styleOf(node, el) {
     if (st.size === undefined && d.size) st.size = +d.size;
     if (st.bold === undefined && d.bold) st.bold = d.bold === '1';
     if (st.wt === undefined && d.wt) st.wt = +d.wt;
+    if (st.hl === undefined && d.hl !== undefined) st.hl = d.hl;
     if (st.italic === undefined && d.italic) st.italic = d.italic === '1';
     if (st.color === undefined && d.color) st.color = d.color;
   }
@@ -8150,23 +8190,25 @@ function syncFromEditor() {
   G.data.rich.runs = runs.length ? runs : [{ ...el._base, text: '' }];
   placeEditor(); layoutRich(G);
   placeEditor(); drawOverlay(); scheduleFx();
+  view.update();   // paint the new letter in this same frame as the caret moves (no one-letter lag)
 }
 function placeEditor() {
   if (!textEdit) return;
   const { G, el } = textEdit, z = view.zoom;
-  if (el._k !== z) {   // zoomed while typing: keep the invisible text the same size as the canvas text
-    el._k = z; el.style.fontSize = el._base.size * z + 'px';
-    el.querySelectorAll('span[data-size]').forEach(sp => sp.style.fontSize = +sp.dataset.size * z + 'px');
-  }
+  el.style.transform = `scale(${z})`;   // laid out at the real text size (so letters land exactly where the canvas draws them), then zoomed
   const fr = frameOf(G), texts = G.children.filter(c => c instanceof paper.PointText), R = G.data.rich, LHe = lineH(R);
   el.style.lineHeight = LHe; el.style.letterSpacing = ((R.ls || 0) / 100) + 'em'; el.style.wordSpacing = ((R.ws || 0) / 100) + 'em';
   // the top of the first line of text (box text may sit in the middle or at the bottom of its box)
-  const firstTop = () => { const y0 = Math.min(...texts.map(t => t.point.y)), first = texts.filter(t => Math.abs(t.point.y - y0) < 0.01); return y0 - Math.max(...first.map(t => t.fontSize)) * ((fr ? 0.82 : 0.92) + (LHe - 1.2) / 2); };
+  const firstTop = () => {
+    const y0 = Math.min(...texts.map(t => t.point.y)), first = texts.filter(t => Math.abs(t.point.y - y0) < 0.01);
+    const big = first.reduce((a, t) => (t.fontSize > a.fontSize ? t : a), first[0]);
+    return y0 - domBaseline(runOfPointText(big), LHe);
+  };
   let tl;
   if (fr) {
     const pad = G.data.rich.pad !== undefined ? G.data.rich.pad : 8;
     tl = new Point(fr.bounds.left + pad, texts.length && texts.some(t => t.content.trim()) ? firstTop() : fr.bounds.top + pad);
-    el.style.width = Math.max(4, fr.bounds.width - pad * 2) * z + 'px';
+    el.style.width = Math.max(4, fr.bounds.width - pad * 2) + 'px';
   } else if (texts.length) tl = new Point(Math.min(...texts.map(t => t.point.x)), firstTop());
   else tl = G.bounds.topLeft;
   const p = view.projectToView(tl);
@@ -8183,9 +8225,9 @@ function editText(t, isNew) {
   const el = document.createElement('div');
   el.className = 'text-edit inplace' + (frameOf(G) ? ' box' : ''); el.contentEditable = 'true'; el.spellcheck = false;
   el._base = { ...(runs[0] || baseRun()) }; delete el._base.text;
-  el._k = k;
-  el.style.fontFamily = el._base.font; el.style.fontSize = el._base.size * k + 'px'; el.style.color = el._base.color; el.style.fontWeight = String(fw(el._base)); el.style.fontStyle = el._base.italic ? 'italic' : 'normal';
-  if (!isNew) for (const r of runs) { if (!r.text) continue; const sp = makeSpan(r, k); sp.textContent = r.text; el.append(sp); }
+  el._k = 1;
+  el.style.fontFamily = el._base.font; el.style.fontSize = el._base.size + 'px'; el.style.color = el._base.color; el.style.fontWeight = String(fw(el._base)); el.style.fontStyle = el._base.italic ? 'italic' : 'normal';
+  if (!isNew) for (const r of runs) { if (!r.text) continue; const sp = makeSpan(r, 1); sp.textContent = r.text; el.append(sp); }
   stage.appendChild(el);
   textEdit = { G, el, range: null };
   placeEditor();
@@ -8438,6 +8480,7 @@ function updateTextPanel() {
   $('#txtFontName').textContent = fontLabel(st.font);
   $('#txtFontName').style.fontFamily = st.font;
   $('#txtSize').value = Math.round(st.size * 10) / 10;
+  $('#txtHl').classList.toggle('on', !!st.hl); if (st.hl) $('#txtHlColor').value = st.hl; $('#txtHlOff').disabled = !st.hl;
   $('#txtBold').classList.toggle('on', fw(st) >= 600); $('#txtWeight').value = String(Math.round(fw(st) / 100) * 100); $('#txtItalic').classList.toggle('on', !!st.italic);
   $$('#txtAlign button').forEach(b => b.classList.toggle('on', b.dataset.al === st.align));
   $('#txtVRow').hidden = !st.box;
@@ -8525,6 +8568,9 @@ document.addEventListener('mousedown', e => {
 }, true);
 $('#txtSize').onchange = e => applyTextStyle({ size: Math.max(1, +e.target.value || 12) });
 $('#txtBold').onclick = () => { const b = fw(currentTextStyle()) >= 600; applyTextStyle({ bold: !b, wt: b ? 400 : 700 }); };
+$('#txtHl').onclick = () => applyTextStyle({ hl: $('#txtHlColor').value });
+$('#txtHlColor').oninput = () => { if (currentTextStyle().hl) applyTextStyle({ hl: $('#txtHlColor').value }); };
+$('#txtHlOff').onclick = () => applyTextStyle({ hl: '' });
 $('#txtWeight').onchange = e => { const n = +e.target.value; applyTextStyle({ wt: n, bold: n >= 600 }); loadFont(currentTextStyle().font, n); };
 $('#txtItalic').onclick = () => applyTextStyle({ italic: !currentTextStyle().italic });
 $$('#txtAlign button').forEach(b => b.onclick = () => applyTextStyle({ align: b.dataset.al }));
