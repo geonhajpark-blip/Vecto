@@ -7843,6 +7843,20 @@ function applyCase(t, mode) {
 const frameOf = G => (isRich(G) && G.children.find(c => c.data && c.data.frame)) || null;
 const isBoxText = G => !!frameOf(G);
 const measureTrim = s => { measureCtx.font = cssFont(s); return measureCtx.measureText(s.text.replace(/\s+$/, '')).width; };
+// while a box text is being typed in, the invisible editor decides where lines wrap, so the drawn words always sit under it
+function editorWordTops(G) {
+  if (!textEdit || textEdit.G !== G || !textEdit.el.isConnected) return null;
+  const tops = [], w = document.createTreeWalker(textEdit.el, NodeFilter.SHOW_TEXT), q = document.createRange();
+  let n;
+  while ((n = w.nextNode())) {
+    let i = 0;
+    for (const part of n.data.split(/(\s+)/)) {
+      if (part && part.trim()) { q.setStart(n, i); q.setEnd(n, i + 1); const r = q.getClientRects()[0]; tops.push(r ? r.top : NaN); }
+      i += part.length;
+    }
+  }
+  return tops;
+}
 function layoutBoxText(G, frame) {
   const R = G.data.rich, pad = R.pad !== undefined ? R.pad : 8;
   let box = frame.bounds;
@@ -7851,13 +7865,17 @@ function layoutBoxText(G, frame) {
   const measure = (t, st) => { measureCtx.font = cssFont(st); return measureCtx.measureText(t).width; };
   const lines = [[]];
   let lineW = 0;
+  let tops = editorWordTops(G), wi = 0;
+  if (tops) { const count = R.runs.reduce((a, r) => a + r.text.split(/(\s+)/).filter(x => x && x.trim()).length, 0); if (count !== tops.length || tops.some(isNaN)) tops = null; }
   for (const r of R.runs) r.text.split('\n').forEach((chunk, ci) => {
     if (ci) { lines.push([]); lineW = 0; }
     for (const part of chunk.split(/(\s+)/)) {
       if (!part) continue;
       const w = measure(part, r), isSpace = /^\s+$/.test(part);
       let line = lines[lines.length - 1];
-      if (!isSpace && line.length && lineW + w > maxW) {            // wrap; drop the spaces left at the line end
+      const k = isSpace ? -1 : wi++;
+      const wrap = tops ? (k > 0 && line.length && tops[k] > tops[k - 1] + 2) : lineW + w > maxW;
+      if (!isSpace && line.length && wrap) {            // wrap; drop the spaces left at the line end
         while (line.length && /^\s+$/.test(line[line.length - 1].text)) { lineW -= line[line.length - 1].w; line.pop(); }
         lines.push([]); line = lines[lines.length - 1]; lineW = 0;
       }
@@ -8039,7 +8057,7 @@ function syncFromEditor() {
   const { G, el } = textEdit;
   const runs = parseEditor(el);
   G.data.rich.runs = runs.length ? runs : [{ ...el._base, text: '' }];
-  layoutRich(G);
+  placeEditor(); layoutRich(G);
   placeEditor(); drawOverlay(); scheduleFx();
 }
 function placeEditor() {
@@ -8079,6 +8097,7 @@ function editText(t, isNew) {
   stage.appendChild(el);
   textEdit = { G, el, range: null };
   placeEditor();
+  if (frameOf(G) && !isNew) { layoutRich(G); placeEditor(); drawOverlay(); }   // line breaks follow the editor from the start
   el.oninput = () => syncFromEditor();
   el.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); const s = window.getSelection(); if (s.rangeCount && el.contains(s.anchorNode)) textEdit.range = s.getRangeAt(0).cloneRange(); openCtxMenu(e.clientX, e.clientY, true); };
   el.onkeydown = e => {
