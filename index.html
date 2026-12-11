@@ -1789,7 +1789,10 @@ const unlocked = h => { const t = topLevel(h.item); return !!t && selectable(t) 
 function hitItem(p) {
   if (GRID.drawOn) return hitGuide(p);
   hitPt = p; const r = artLayer.hitTest(p, { fill: true, stroke: true, tolerance: 5 / view.zoom, match: unlocked });
-  return r ? topLevel(r.item) : null;
+  if (r) return topLevel(r.item);
+  // text outlines hug the letters: a click in the gap between its lines still picks the text
+  const ts = artLayer.getItems({ match: i => i.data && i.data.rich && i.visible && unlocked({ item: i, point: p }) && i.bounds.contains(p) });
+  return ts.length ? topLevel(ts[ts.length - 1]) : null;
 }
 function handleAt(p) {
   const tol = 7 / view.zoom;
@@ -2209,7 +2212,7 @@ const Tools = {
               selection = selection.map(i => {
                 if (!isText(i)) return i;
                 const G = toRich(i);
-                if (!frameOf(G)) { G.insertChild(0, makeFrame(G.bounds.expand(16))); if (!G.data.rich.valign) G.data.rich.valign = 'middle'; layoutRich(G); }
+                if (!frameOf(G)) { G.insertChild(0, makeFrame(G.bounds.clone())); G.data.rich.valign = 'top'; layoutRich(G); }
                 return G;
               });
               drag.orig = selBounds();
@@ -7903,6 +7906,18 @@ function addPiece(G, R, s, x, base) {
   if (!ws) { mk(s.text, x); return; }
   for (const part of s.text.split(/( +)/)) { if (!part) continue; if (part.trim()) mk(part, x); x += textW(part, s, R); }
 }
+const _vm = new Map();
+function vMetrics(font) {   // font = a CSS font string; returns { cap, desc } in px for that size
+  let m = _vm.get(font);
+  if (!m) {
+    const c = measureCtx, ls = c.letterSpacing; c.font = font; c.letterSpacing = '0px';
+    m = { cap: c.measureText('H').actualBoundingBoxAscent, desc: c.measureText('gjpqy').actualBoundingBoxDescent };
+    c.letterSpacing = ls;
+    if (!(m.cap > 0)) { const px = parseFloat((font.match(/([\d.]+)px/) || [0, 16])[1]); m = { cap: px * 0.72, desc: px * 0.22 }; }
+    if (document.fonts && document.fonts.status === 'loaded') _vm.set(font, m);
+  }
+  return m;
+}
 function measureReset() { measureCtx.letterSpacing = '0px'; }
 // drawn letters (and their bounds) honour the spacing stored on each line piece
 (() => {
@@ -7929,7 +7944,16 @@ function measureReset() { measureCtx.letterSpacing = '0px'; }
       return r;
     });
   };
-  P._getBounds = function () { const v = this.getView(); return withSp(this, v && v._context, () => bounds.apply(this, arguments)); };
+  P._getBounds = function (matrix) {
+    const v = this.getView();
+    return withSp(this, v && v._context, () => {
+      const lines = this._lines || [], n = lines.length, st = this._style, just = st.getJustification(), lead = st.getLeading();
+      const w = v.getTextWidth(st.getFontStyle(), lines), m = vMetrics(st.getFontStyle());
+      const x = just === 'center' ? -w / 2 : just === 'right' ? -w : 0;
+      const r = new paper.Rectangle(x, n ? -m.cap : 0, w, n ? m.cap + (n - 1) * lead + m.desc : 0);
+      return matrix ? matrix._transformBounds(r, r) : r;
+    });
+  };
 })();
 function baseRun() {
   return { text: '', font: TXT.font, size: TXT.size, bold: TXT.bold, wt: TXT.wt || (TXT.bold ? 700 : 400), italic: TXT.italic, color: state.fillNone ? '#000000' : state.fill };
@@ -7968,7 +7992,7 @@ function editorWordTops(G) {
   return tops;
 }
 function layoutBoxText(G, frame) {
-  const R = G.data.rich, pad = R.pad !== undefined ? R.pad : 8;
+  const R = G.data.rich, pad = R.pad !== undefined ? R.pad : 0;
   let box = frame.bounds;
   G.children.filter(c => c !== frame).forEach(c => c.remove());
   const maxW = Math.max(4, box.width - pad * 2);
@@ -8011,21 +8035,23 @@ function layoutBoxText(G, frame) {
   const LH = lineH(R);
   measureReset();
   const total = laid.reduce((a, l) => a + l.h * LH, 0) - (laid.length ? laid[laid.length - 1].h * (LH - 1) : 0);
-  if (total + pad * 2 > box.height + 0.5) {   // text no longer fits: the box grows taller (no text hanging outside its box)
-    frame.bounds = new Rectangle(box.left, box.top, box.width, total + pad * 2);
-    box = frame.bounds;
-  }
-  let y = R.valign === 'middle' ? box.top + (box.height - total) / 2 : R.valign === 'bottom' ? box.bottom - pad - total : box.top + pad;
-  for (const l of laid) {
+  // the box hugs the text: its top is the top of the first line's capitals, its bottom the bottom of the last line's descenders
+  const first = R.runs[0] || baseRun();
+  const vm = l => { const big = l.segs.length ? l.segs.reduce((a, s) => (s.size > a.size ? s : a)) : { ...first, size: l.h }; return vMetrics(cssFont(big)); };
+  let base = box.top + pad + (laid.length ? vm(laid[0]).cap : 0);
+  const bases = laid.map((l, i) => (i ? (base += l.h * LH) : base));
+  const bottom = laid.length ? bases[bases.length - 1] + vm(laid[laid.length - 1]).desc + pad : box.top + 1;
+  frame.bounds = new Rectangle(box.left, box.top, box.width, Math.max(1, bottom - box.top));
+  box = frame.bounds;
+  laid.forEach((l, i) => {
     let x = R.align === 'center' ? box.center.x - l.w / 2 : R.align === 'right' ? box.right - pad - l.w : box.left + pad;
-    const base = y + l.h * 0.82;
+    const base = bases[i];
     for (const s of l.segs) {
       addHl(G, s, x, base, s.w);
       addPiece(G, R, s, x, base);
       x += s.w;
     }
-    y += l.h * LH;
-  }
+  });
   if (G.children.length === 1) G.addChild(new paper.PointText({ point: [box.center.x, box.center.y], content: ' ', fontSize: lastSize, insert: false }));
 }
 function makeFrame(rect) {
@@ -8039,7 +8065,7 @@ function makeFrame(rect) {
 function makeBoxText(rect, runs) {
   const G = new Group({ insert: false });
   G.addChild(makeFrame(rect));
-  G.data.rich = { runs, align: 'center', valign: 'middle', at: [rect.x, rect.y] };
+  G.data.rich = { runs, align: 'center', valign: 'top', at: [rect.x, rect.y] };
   layoutRich(G);
   return G;
 }
@@ -8050,7 +8076,7 @@ function toggleTextBox() {
   selection = selTexts().map(t => {
     const G = toRich(t), f = frameOf(G);
     if (f) { f.remove(); G.data.rich.at = [G.bounds.x, G.bounds.y]; }
-    else { G.insertChild(0, makeFrame(G.bounds.expand(12))); if (!G.data.rich.valign) G.data.rich.valign = 'middle'; }
+    else { G.insertChild(0, makeFrame(G.bounds.clone())); G.data.rich.valign = 'top'; }
     layoutRich(G);
     return G;
   });
@@ -8206,7 +8232,7 @@ function placeEditor() {
   };
   let tl;
   if (fr) {
-    const pad = G.data.rich.pad !== undefined ? G.data.rich.pad : 8;
+    const pad = G.data.rich.pad !== undefined ? G.data.rich.pad : 0;
     tl = new Point(fr.bounds.left + pad, texts.length && texts.some(t => t.content.trim()) ? firstTop() : fr.bounds.top + pad);
     el.style.width = Math.max(4, fr.bounds.width - pad * 2) + 'px';
   } else if (texts.length) tl = new Point(Math.min(...texts.map(t => t.point.x)), firstTop());
@@ -8483,7 +8509,7 @@ function updateTextPanel() {
   $('#txtHl').classList.toggle('on', !!st.hl); if (st.hl) $('#txtHlColor').value = st.hl; $('#txtHlOff').disabled = !st.hl;
   $('#txtBold').classList.toggle('on', fw(st) >= 600); $('#txtWeight').value = String(Math.round(fw(st) / 100) * 100); $('#txtItalic').classList.toggle('on', !!st.italic);
   $$('#txtAlign button').forEach(b => b.classList.toggle('on', b.dataset.al === st.align));
-  $('#txtVRow').hidden = !st.box;
+  $('#txtVRow').hidden = true;   // box height always fits the text
   { const G0 = textEdit ? textEdit.G : ts[0] && isRich(ts[0]) ? ts[0] : null, R = G0 ? G0.data.rich : {};
     $('#txtLs').value = R.ls || 0; $('#txtWs').value = R.ws || 0; $('#txtLh').value = Math.round(lineH(R) * 100) / 100;
     $('#txtLs').disabled = $('#txtWs').disabled = $('#txtLh').disabled = !G0 && !ts.length; }
