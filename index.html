@@ -533,6 +533,9 @@
   .font-item.hot,.font-item:focus{background:var(--panel3);outline:none}
   .font-item.on{color:var(--acc)}
   .case-row .ib{flex:1;font-weight:600;font-size:11.5px}
+  .sp-row .field{flex:1;min-width:0}
+  .sp-row .field span{font-size:10px;white-space:nowrap}
+  .sp-row .field input{min-width:0;width:100%}
   .txt-hint{color:var(--muted);font-size:11.5px;margin:-2px 0 5px}
   .txt-hint:empty{display:none}
   div.text-edit{white-space:pre-wrap;overflow:auto;max-height:220px;width:240px;line-height:1.3;cursor:text}
@@ -1018,6 +1021,10 @@
         <button class="ib" id="txtBold" title="Bold" style="width:26px;flex:none"><b>B</b></button>
         <button class="ib" id="txtItalic" title="Italic" style="width:26px;flex:none"><i style="font-family:Georgia,serif">I</i></button></div>
       <div class="row"><div class="seg sm" id="txtAlign" style="margin:0;flex:1"><button data-al="left" title="Align left">Left</button><button data-al="center" title="Center">Center</button><button data-al="right" title="Align right">Right</button></div></div>
+      <div class="row sp-row" title="Spacing: between letters and between words (% of the letter size), and between lines (× the letter size)">
+        <label class="field" title="Space between letters (% of the letter size; negative = tighter)"><span>A↔A</span><input type="number" id="txtLs" min="-50" max="200" step="1"></label>
+        <label class="field" title="Extra space between words (% of the letter size)"><span>W↔W</span><input type="number" id="txtWs" min="-50" max="400" step="5"></label>
+        <label class="field" title="Space between lines (× the letter size; 1.2 is normal)"><span>↕</span><input type="number" id="txtLh" min="0.5" max="5" step="0.05"></label></div>
       <div class="row case-row">
         <button class="ib" id="txtUpper" title="ALL CAPS">AA</button><button class="ib" id="txtLower" title="lowercase">aa</button><button class="ib" id="txtTitle" title="Title Case">Aa</button></div>
       <div class="row" id="txtVRow" hidden><div class="seg sm" id="txtVAlign" style="margin:0;flex:1"><button data-va="top" title="Text at the top of the box">Top</button><button data-va="middle" title="Text in the middle of the box">Middle</button><button data-va="bottom" title="Text at the bottom of the box">Bottom</button></div></div>
@@ -2178,6 +2185,20 @@ const Tools = {
             setCursor('grabbing');
           } else {
             drag = { type: 'scale', name: h.name, orig: selBounds(), moved: false };
+            // text: a plain handle drag only resizes its box (words re-wrap, letters keep their size);
+            // after a double-click (while typing in it) the handles scale it like a shape, letters and all
+            const scaleText = !!(textEdit && selection.includes(textEdit.G));
+            drag.textScale = scaleText ? selection.filter(isRich).map(G => ({ G, h0: (frameOf(G) || G).bounds.clone() })) : null;
+            if (!scaleText && selection.some(isText)) {
+              selection = selection.map(i => {
+                if (!isText(i)) return i;
+                const G = toRich(i);
+                if (!frameOf(G)) { G.insertChild(0, makeFrame(G.bounds.expand(16))); if (!G.data.rich.valign) G.data.rich.valign = 'middle'; layoutRich(G); }
+                return G;
+              });
+              drag.orig = selBounds();
+              drag.reflow = selection.map(i => ({ i, r: (frameOf(i) || i).bounds.clone() }));
+            }
           }
           return;
         }
@@ -2238,6 +2259,16 @@ const Tools = {
         if (n.includes('s')) { if (fy) { top = o.top - ah; bottom = o.top; } else { top = o.top; bottom = o.top + ah; } }
         if (n.includes('n')) { if (fy) { top = o.bottom; bottom = o.bottom + ah; } else { top = o.bottom - ah; bottom = o.bottom; } }
         const target = new Rectangle(new Point(left, top), new Point(right, bottom));
+        if (drag.reflow) {   // text boxes change size, their letters don't; everything else follows the same box mapping
+          const kx = target.width / Math.max(0.001, o.width), ky = target.height / Math.max(0.001, o.height);
+          const map = r => new Rectangle(target.left + (r.left - o.left) * kx, target.top + (r.top - o.top) * ky, Math.max(4, r.width * kx), Math.max(4, r.height * ky));
+          for (const { i, r } of drag.reflow) {
+            const want = map(r), fr = frameOf(i);
+            if (fr) { fr.bounds = want; layoutRich(i); }
+            else { const c = i.bounds; if (c.width > 0.001 && c.height > 0.001) i.scale(want.width / c.width, want.height / c.height, c.center); i.translate(want.center.subtract(i.bounds.center)); }
+          }
+          drag.moved = true; updateTransformFields(); return;
+        }
         const cur = selBounds();
         let sx = cur.width > 0.001 ? target.width / cur.width : 1;
         let sy = cur.height > 0.001 ? target.height / cur.height : 1;
@@ -2260,7 +2291,19 @@ const Tools = {
     },
     up() {
       const d = drag; drag = null; marquee = null;
-      if (d && d.type === 'scale') selection.filter(isBoxText).forEach(layoutRich);
+      if (d && d.type === 'scale' && d.textScale && d.moved) {   // scaled like a shape: the letters really get bigger/smaller
+        const editing = textEdit && textEdit.G;
+        if (textEdit) { textEdit.el.remove(); textEdit = null; }   // its words are already in the text; reopen it at the new size below
+        for (const { G, h0 } of d.textScale) {
+          const fr = frameOf(G);
+          if (fr) {
+            const b = fr.bounds, k = d.name.length === 2 ? Math.sqrt((b.width / h0.width) * (b.height / h0.height)) : /[ew]/.test(d.name) ? b.width / h0.width : b.height / h0.height;
+            G.data.rich.runs.forEach(r => { r.size = Math.round(r.size * k * 100) / 100; });
+          }
+          layoutRich(G);
+        }
+        if (editing && editing.parent) { commit(); editText(editing); }
+      } else if (d && d.type === 'scale') selection.filter(isBoxText).forEach(layoutRich);
       if (d && d.moved) commit(); else refreshPanels();
       baseCursor();
     }
@@ -3085,7 +3128,10 @@ canvas.addEventListener('pointerdown', e => {
   canvas.setPointerCapture(e.pointerId);
   document.activeElement && document.activeElement.blur && document.activeElement.blur();
   const p = toProject(e);
-  if (textEdit && e.button === 0) { e.preventDefault(); finishTextEdit(); return; }
+  if (textEdit && e.button === 0) {
+    const h = state.tool === 'select' && selection.includes(textEdit.G) ? handleAt(p) : null;   // double-clicked text: its handles scale it like a shape
+    if (!h || h.name === 'rotate') { e.preventDefault(); finishTextEdit(); return; }
+  }
   if (cropState && e.button === 0) { cropDown(p); return; }
   if (persp && e.button === 0) { perspDown(p, e); return; }
   if (casState && e.button === 0) { casDown(p); return; }
@@ -4892,7 +4938,7 @@ function buildSVG() {
   }
   const top = layers().filter(l => l.visible).pop() || artLayer;
   for (const a of areas) { const r = new paper.Raster({ insert: false }); r.image = a.canvas; r.bounds = a.rect; r.data.fxBake = true; top.addChild(r); temp.push(r); }
-  inner = artLayer.exportSVG({ asString: true });
+  inner = artLayer.exportSVG({ asString: true, onExport: (it, node) => { const d = it.data; if (it instanceof paper.PointText && d && d.ls) node.setAttribute('letter-spacing', d.ls); return node; } });
   } finally { temp.forEach(r => r.remove()); hidden.forEach(([E, v]) => E.visible = v); frames.forEach(([f, sc, fc]) => { f.strokeColor = sc; f.fillColor = fc; }); scheduleFx(); }
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${ART_W}" height="${ART_H}" viewBox="0 0 ${ART_W} ${ART_H}">${inner}</svg>`;
 }
@@ -7821,6 +7867,32 @@ const weightOf = (bold, italic) => (italic ? 'italic ' : '') + (bold ? 'bold' : 
 const sameStyle = (a, b) => RUN_KEYS.every(k => a[k] === b[k]);
 const cssFont = r => `${r.italic ? 'italic ' : ''}${r.bold ? 'bold' : 'normal'} ${r.size}px ${r.font}`;
 const measureCtx = mkCanvas(1, 1).getContext('2d');
+// letter / word / line spacing of a text (data.rich.ls, ws: % of the font size; lh: line height ×)
+const spacingOf = (R, size) => ({ ls: size * ((R && R.ls) || 0) / 100, ws: size * ((R && R.ws) || 0) / 100 });
+const lineH = R => (R && R.lh) || 1.2;
+function measureWith(st, R) { measureCtx.font = cssFont(st); measureCtx.letterSpacing = spacingOf(R, st.size).ls + 'px'; }
+// width of a piece of text including the extra space between words (the canvas leaves that out when measuring)
+const textW = (t, st, R) => { measureWith(st, R); return measureCtx.measureText(t).width + spacingOf(R, st.size).ws * (t.match(/ /g) || []).length; };
+// put one styled piece on a line; with extra word spacing every word is its own piece so the gaps are exact everywhere
+function addPiece(G, R, s, x, base) {
+  const ws = spacingOf(R, s.size).ws, mk = (txt, px) => { const pt = new paper.PointText({ point: [px, base], content: txt, fontFamily: s.font, fontSize: s.size, fontWeight: weightOf(s.bold, s.italic), fillColor: s.color, insert: false }); pt.data.ls = spacingOf(R, s.size).ls; G.addChild(pt); };
+  if (!ws) { mk(s.text, x); return; }
+  for (const part of s.text.split(/( +)/)) { if (!part) continue; if (part.trim()) mk(part, x); x += textW(part, s, R); }
+}
+function measureReset() { measureCtx.letterSpacing = '0px'; }
+// drawn letters (and their bounds) honour the spacing stored on each line piece
+(() => {
+  const P = paper.PointText.prototype, draw = P._draw, bounds = P._getBounds;
+  const withSp = (it, ctx, fn) => {
+    const d = it._data;
+    if (!ctx || !d || !d.ls) return fn();
+    const a = ctx.letterSpacing;
+    ctx.letterSpacing = d.ls + 'px';
+    try { return fn(); } finally { ctx.letterSpacing = a; }
+  };
+  P._draw = function (ctx) { return withSp(this, ctx, () => draw.apply(this, arguments)); };
+  P._getBounds = function () { const v = this.getView(); return withSp(this, v && v._context, () => bounds.apply(this, arguments)); };
+})();
 function baseRun() {
   return { text: '', font: TXT.font, size: TXT.size, bold: TXT.bold, italic: TXT.italic, color: state.fillNone ? '#000000' : state.fill };
 }
@@ -7842,7 +7914,7 @@ function applyCase(t, mode) {
 // ---- text boxes: an invisible frame child (data.frame); text wraps inside it and aligns left/centre/right + top/middle/bottom ----
 const frameOf = G => (isRich(G) && G.children.find(c => c.data && c.data.frame)) || null;
 const isBoxText = G => !!frameOf(G);
-const measureTrim = s => { measureCtx.font = cssFont(s); return measureCtx.measureText(s.text.replace(/\s+$/, '')).width; };
+const measureTrim = (s, R) => { const w = textW(s.text.replace(/\s+$/, ''), s, R); measureReset(); return w; };
 // while a box text is being typed in, the invisible editor decides where lines wrap, so the drawn words always sit under it
 function editorWordTops(G) {
   if (!textEdit || textEdit.G !== G || !textEdit.el.isConnected) return null;
@@ -7862,7 +7934,7 @@ function layoutBoxText(G, frame) {
   let box = frame.bounds;
   G.children.filter(c => c !== frame).forEach(c => c.remove());
   const maxW = Math.max(4, box.width - pad * 2);
-  const measure = (t, st) => { measureCtx.font = cssFont(st); return measureCtx.measureText(t).width; };
+  const measure = (t, st) => textW(t, st, R);
   const lines = [[]];
   let lineW = 0;
   let tops = editorWordTops(G), wi = 0;
@@ -7892,13 +7964,15 @@ function layoutBoxText(G, frame) {
     lastSize = h;
     return { segs, w: segs.reduce((a, s) => a + s.w, 0), h };
   });
-  const widest = laid.reduce((a, l) => Math.max(a, l.w - (l.segs.length ? l.segs[l.segs.length - 1].w - measureTrim(l.segs[l.segs.length - 1]) : 0)), 0);
+  const widest = laid.reduce((a, l) => Math.max(a, l.w - (l.segs.length ? l.segs[l.segs.length - 1].w - measureTrim(l.segs[l.segs.length - 1], R) : 0)), 0);
   if (widest > maxW + 0.5) {   // a word longer than the box is wide: the box widens to hold it (no text sticking out of its box)
     const w = widest + pad * 2, left = R.align === 'center' ? box.center.x - w / 2 : R.align === 'right' ? box.right - w : box.left;
     frame.bounds = new Rectangle(left, box.top, w, box.height);
     box = frame.bounds;
   }
-  const total = laid.reduce((a, l) => a + l.h * 1.2, 0) - (laid.length ? laid[laid.length - 1].h * 0.2 : 0);
+  const LH = lineH(R);
+  measureReset();
+  const total = laid.reduce((a, l) => a + l.h * LH, 0) - (laid.length ? laid[laid.length - 1].h * (LH - 1) : 0);
   if (total + pad * 2 > box.height + 0.5) {   // text no longer fits: the box grows taller (no text hanging outside its box)
     frame.bounds = new Rectangle(box.left, box.top, box.width, total + pad * 2);
     box = frame.bounds;
@@ -7908,10 +7982,10 @@ function layoutBoxText(G, frame) {
     let x = R.align === 'center' ? box.center.x - l.w / 2 : R.align === 'right' ? box.right - pad - l.w : box.left + pad;
     const base = y + l.h * 0.82;
     for (const s of l.segs) {
-      G.addChild(new paper.PointText({ point: [x, base], content: s.text, fontFamily: s.font, fontSize: s.size, fontWeight: weightOf(s.bold, s.italic), fillColor: s.color, insert: false }));
+      addPiece(G, R, s, x, base);
       x += s.w;
     }
-    y += l.h * 1.2;
+    y += l.h * LH;
   }
   if (G.children.length === 1) G.addChild(new paper.PointText({ point: [box.center.x, box.center.y], content: ' ', fontSize: lastSize, insert: false }));
 }
@@ -7960,15 +8034,16 @@ function layoutRich(G) {
   for (const segs of lines) {
     const maxSize = segs.length ? Math.max(...segs.map(s => s.size)) : lastSize;
     lastSize = maxSize;
-    const widths = segs.map(s => { measureCtx.font = cssFont(s); return measureCtx.measureText(s.text).width; });
+    const widths = segs.map(s => textW(s.text, s, R));
+    measureReset();
     const lineW = widths.reduce((a, b) => a + b, 0);
     let x = R.align === 'center' ? -lineW / 2 : R.align === 'right' ? -lineW : 0;
     const base = y + maxSize * 0.92;
     segs.forEach((s, i) => {
-      G.addChild(new paper.PointText({ point: [x, base], content: s.text, fontFamily: s.font, fontSize: s.size, fontWeight: weightOf(s.bold, s.italic), fillColor: s.color, insert: false }));
+      addPiece(G, R, s, x, base);
       x += widths[i];
     });
-    y += maxSize * 1.2;
+    y += maxSize * lineH(R);
   }
   if (!G.children.length) G.addChild(new paper.PointText({ point: [0, lastSize * 0.92], content: ' ', fontSize: lastSize, insert: false }));
   G.translate(tl.subtract(G.bounds.topLeft));
@@ -8067,9 +8142,10 @@ function placeEditor() {
     el._k = z; el.style.fontSize = el._base.size * z + 'px';
     el.querySelectorAll('span[data-size]').forEach(sp => sp.style.fontSize = +sp.dataset.size * z + 'px');
   }
-  const fr = frameOf(G), texts = G.children.filter(c => c instanceof paper.PointText);
+  const fr = frameOf(G), texts = G.children.filter(c => c instanceof paper.PointText), R = G.data.rich, LHe = lineH(R);
+  el.style.lineHeight = LHe; el.style.letterSpacing = ((R.ls || 0) / 100) + 'em'; el.style.wordSpacing = ((R.ws || 0) / 100) + 'em';
   // the top of the first line of text (box text may sit in the middle or at the bottom of its box)
-  const firstTop = () => { const y0 = Math.min(...texts.map(t => t.point.y)), first = texts.filter(t => Math.abs(t.point.y - y0) < 0.01); return y0 - Math.max(...first.map(t => t.fontSize)) * (fr ? 0.82 : 0.92); };
+  const firstTop = () => { const y0 = Math.min(...texts.map(t => t.point.y)), first = texts.filter(t => Math.abs(t.point.y - y0) < 0.01); return y0 - Math.max(...first.map(t => t.fontSize)) * ((fr ? 0.82 : 0.92) + (LHe - 1.2) / 2); };
   let tl;
   if (fr) {
     const pad = G.data.rich.pad !== undefined ? G.data.rich.pad : 8;
@@ -8117,6 +8193,8 @@ function textAt(runs, at, src, align) {
   const t0 = G.children.find(c => c instanceof paper.PointText);
   if (t0) G.translate(at.subtract(t0.point));
   G.name = 'Text'; G.opacity = src.opacity; G.blendMode = src.blendMode;
+  const SR = src.data.rich;
+  if (SR && (SR.ls || SR.ws || SR.lh)) { G.data.rich.ls = SR.ls; G.data.rich.ws = SR.ws; G.data.rich.lh = SR.lh; layoutRich(G); const t1 = G.children.find(c => c instanceof paper.PointText); if (t1) G.translate(at.subtract(t1.point)); }
   if (src.data.effects) G.data.effects = JSON.parse(JSON.stringify(src.data.effects)).map(e => ({ ...e, id: newId() }));
   G.insertAbove(src);
   return G;
@@ -8129,6 +8207,7 @@ function disperseWords() {
   for (const t of texts) {
     const run = runOfPointText(t), sc = Math.abs(t.scaling.x) || 1;
     measureCtx.font = cssFont({ ...run, size: run.size / sc });
+    measureCtx.letterSpacing = ((t.data.ls || 0) / sc) + 'px';
     let x = 0;
     for (const part of t.content.split(/(\s+)/)) {
       if (!part) continue;
@@ -8142,6 +8221,7 @@ function disperseWords() {
       x += w;
     }
   }
+  measureReset();
   if (!made.length) return;
   T.remove();
   selection = made;
@@ -8177,7 +8257,7 @@ function splitHighlighted() {
     }
   }
   const run = (f, text) => ({ ...runOfPointText(f.t), text });
-  const leftOf = (t, upto) => { measureCtx.font = cssFont(runOfPointText(t)); return measureCtx.measureText(t.content.slice(0, upto)).width; };
+  const leftOf = (t, upto) => { measureCtx.font = cssFont(runOfPointText(t)); measureCtx.letterSpacing = (t.data.ls || 0) + 'px'; const w = measureCtx.measureText(t.content.slice(0, upto)).width; measureReset(); return w; };
   const align = G.data.rich.align || 'left', made = [[], [], []];
   for (const p of [0, 1, 2]) {
     let group = null;
@@ -8345,6 +8425,9 @@ function updateTextPanel() {
   $('#txtBold').classList.toggle('on', !!st.bold); $('#txtItalic').classList.toggle('on', !!st.italic);
   $$('#txtAlign button').forEach(b => b.classList.toggle('on', b.dataset.al === st.align));
   $('#txtVRow').hidden = !st.box;
+  { const G0 = textEdit ? textEdit.G : ts[0] && isRich(ts[0]) ? ts[0] : null, R = G0 ? G0.data.rich : {};
+    $('#txtLs').value = R.ls || 0; $('#txtWs').value = R.ws || 0; $('#txtLh').value = Math.round(lineH(R) * 100) / 100;
+    $('#txtLs').disabled = $('#txtWs').disabled = $('#txtLh').disabled = !G0 && !ts.length; }
   $$('#txtVAlign button').forEach(b => b.classList.toggle('on', b.dataset.va === st.valign));
   $('#txtBoxToggle').textContent = st.box ? 'Remove box' : 'Make box';
   $('#txtBoxToggle').disabled = !selTexts().length;
@@ -8426,6 +8509,22 @@ $('#txtSize').onchange = e => applyTextStyle({ size: Math.max(1, +e.target.value
 $('#txtBold').onclick = () => applyTextStyle({ bold: !currentTextStyle().bold });
 $('#txtItalic').onclick = () => applyTextStyle({ italic: !currentTextStyle().italic });
 $$('#txtAlign button').forEach(b => b.onclick = () => applyTextStyle({ align: b.dataset.al }));
+// letter / word / line spacing: for the whole text (live while you change the number, saved on change)
+function setTextSpacing(key, v, live) {
+  if (!isFinite(v)) return;
+  const gs = textEdit ? [textEdit.G] : selTexts().map(toRich);
+  if (!gs.length) return;
+  for (const G of gs) { G.data.rich[key] = v; if (textEdit && textEdit.G === G) placeEditor(); layoutRich(G); }
+  if (textEdit) placeEditor();
+  if (!textEdit) selection = gs;
+  drawOverlay(); scheduleFx();
+  if (!live) commit();
+}
+[['#txtLs', 'ls'], ['#txtWs', 'ws'], ['#txtLh', 'lh']].forEach(([id, k]) => {
+  const inp = $(id);
+  inp.addEventListener('input', () => { if (!suppress) setTextSpacing(k, parseFloat(inp.value), true); });
+  inp.addEventListener('change', () => { if (!suppress) setTextSpacing(k, parseFloat(inp.value)); });
+});
 $('#txtUpper').onclick = () => applyTextStyle({ case: 'upper' });
 $$('#txtVAlign button').forEach(b => b.onclick = () => applyTextStyle({ valign: b.dataset.va }));
 $('#txtBoxToggle').onclick = toggleTextBox;
