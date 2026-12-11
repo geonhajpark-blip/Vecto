@@ -5401,9 +5401,11 @@ const EFFECTS = {
   grain: {
     name: 'Grain',
     params: [
-      { k: 'amount', label: 'Distort', min: 0, max: 30, step: 0.5, def: 4, unit: 'px' },
+      { k: 'style', label: 'Style', type: 'select', options: [['film', 'Film grain'], ['retro', 'Retro (blocky)']], def: 'film' },
+      { k: 'noise', label: 'Amount', min: 0, max: 100, def: 40, unit: '%' },
       { k: 'size', label: 'Size', min: 0.3, max: 6, step: 0.1, def: 1 },
-      { k: 'noise', label: 'Noise', min: 0, max: 100, def: 40, unit: '%' },
+      { k: 'color', label: 'Colour', min: 0, max: 100, def: 25, unit: '%', when: p => p.style !== 'retro' },
+      { k: 'amount', label: 'Distort', min: 0, max: 30, step: 0.5, def: 0, unit: 'px' },
       { k: 'tint', label: 'Tint', type: 'tint', def: '' },
       { k: 'fade', label: 'Fade', type: 'fade', def: 'none' },
     ],
@@ -5413,21 +5415,34 @@ const EFFECTS = {
       const src = pixels(c), W = src.width, H = src.height, inD = src.data;
       const out = new ImageData(W, H), o = out.data;
       const size = Math.max(0.05, p.size), amt = p.amount * s, noise = p.noise / 100;
-      const tint = p.tint ? rgbOf(p.tint) : null;
+      const tint = p.tint ? rgbOf(p.tint) : null, film = p.style !== 'retro', col = (p.color == null ? 25 : p.color) / 100;
       for (let y = 0; y < H; y++) {
-        const py = R.y + (y + 0.5) / s, cj = Math.floor(py / size);
+        const py = R.y + (y + 0.5) / s, cj = Math.floor(py / size), gy = py / size;
         for (let x = 0; x < W; x++) {
-          const px = R.x + (x + 0.5) / s, ci = Math.floor(px / size);
+          const px = R.x + (x + 0.5) / s, ci = Math.floor(px / size), gx = px / size;
           const f = fadeAt(p.fade, px, py, G), a = amt * f;
-          const sx = Math.round(x + a * hash(ci, cj, 1, seed)), sy = Math.round(y + a * hash(ci, cj, 2, seed));
+          const sx = a ? Math.round(x + a * hash(ci, cj, 1, seed)) : x, sy = a ? Math.round(y + a * hash(ci, cj, 2, seed)) : y;
           if (sx < 0 || sy < 0 || sx >= W || sy >= H) continue;
           const si = (sy * W + sx) * 4, di = (y * W + x) * 4;
           let r = inD[si], g = inD[si + 1], b = inD[si + 2];
           const al = inD[si + 3];
           if (al && noise && f) {
-            const k = (hash(ci, cj, 3, seed) + hash(ci, cj, 4, seed)) * 0.5 * noise * f;
-            if (!tint) { r += k * 110; g += k * 110; b += k * 110; }          // light + dark specks, colour stays the same
-            else if (k > 0) { const m = Math.min(1, k * 2.4); r += (tint[0] - r) * m; g += (tint[1] - g) * m; b += (tint[2] - b) * m; } // tinted specks
+            if (film) {
+              // film: soft, clumpy grain at a few scales (silver crystals), strongest in the midtones, a little colour per channel
+              const fi = Math.floor(gx * 2), fj = Math.floor(gy * 2);
+              const n = vnoise(gx, gy, seed, 3) * 0.55 + vnoise(gx * 2.3 + 17.1, gy * 2.3 + 3.7, seed, 4) * 0.35 + hash(fi, fj, 5, seed) * 0.3;
+              const L = (r * 0.299 + g * 0.587 + b * 0.114) / 255, wt = 0.3 + 2.8 * L * (1 - L);
+              const k = noise * f * wt * 95;
+              if (!tint) {
+                const cr = vnoise(gx * 1.4 + 5.3, gy * 1.4, seed, 6), cg = vnoise(gx * 1.4, gy * 1.4 + 9.1, seed, 7), cb = vnoise(gx * 1.4 + 2.2, gy * 1.4 + 4.4, seed, 8);
+                r += k * (n * (1 - col) + cr * col * 1.3); g += k * (n * (1 - col) + cg * col * 1.3); b += k * (n * (1 - col) + cb * col * 1.3);
+              } else if (n > 0) { const m = Math.min(1, n * noise * f * 1.6); r += (tint[0] - r) * m; g += (tint[1] - g) * m; b += (tint[2] - b) * m; }
+              else { r += k * n; g += k * n; b += k * n; }
+            } else {
+              const k = (hash(ci, cj, 3, seed) + hash(ci, cj, 4, seed)) * 0.5 * noise * f;
+              if (!tint) { r += k * 110; g += k * 110; b += k * 110; }          // light + dark specks, colour stays the same
+              else if (k > 0) { const m = Math.min(1, k * 2.4); r += (tint[0] - r) * m; g += (tint[1] - g) * m; b += (tint[2] - b) * m; } // tinted specks
+            }
           }
           o[di] = r; o[di + 1] = g; o[di + 2] = b; o[di + 3] = al;
         }
@@ -5596,7 +5611,8 @@ const EFFECTS = {
     name: 'Deboss / Emboss',
     params: [
       { k: 'style', label: 'Style', type: 'select', options: [['deboss', 'Deboss'], ['emboss', 'Emboss']], def: 'deboss' },
-      { k: 'surface', label: 'Surface', type: 'select', options: [['below', 'Everything below'], ['layer', 'Shapes below (layer)'], ['self', 'Object itself']], def: 'below' },
+      { k: 'surface', label: 'Surface', type: 'select', options: [['below', 'Everything below'], ['layer', 'Shapes below (layer)'], ['shape', 'One shape (pick)'], ['self', 'Object itself']], def: 'below' },
+      { k: 'target', label: 'Shape', type: 'target', def: '', when: p => p.surface === 'shape' },
       { k: 'depth', label: 'Depth', min: 1, max: 20, step: 0.5, def: 4, unit: 'px' },
       { k: 'strength', label: 'Strength', min: 0, max: 100, def: 75, unit: '%' },
       { k: 'edge', label: 'Edge', min: 0, max: 100, def: 35, unit: '%' },
@@ -5606,7 +5622,7 @@ const EFFECTS = {
     // Built like a real stamp: the wall on the light side throws a crisp inner shadow, the opposite wall catches light,
     // the pressed area sits a little darker and a fine edge line keeps the outline readable.
     // 'below' = stamped into whatever lies underneath (the object's own colours are replaced by that surface).
-    run(c, p, { s, below, belowLayer }) {
+    run(c, p, { s, below, belowLayer, belowShape }) {
       const img = pixels(c), W = img.width, H = img.height, d = img.data, N = W * H;
       const M = new Float32Array(N);
       for (let i = 0; i < N; i++) M[i] = d[i * 4 + 3] / 255;
@@ -5627,8 +5643,10 @@ const EFFECTS = {
       const shadow = emboss ? awayLight : toLight, light = emboss ? toLight : awayLight;
       const str = p.strength / 100, ed = p.edge / 100;
       // 'layer': only the shapes under it in the same layer are stamped; elsewhere the object vanishes
-      const onlyLayer = p.surface === 'layer';
-      const getter = p.surface === 'self' ? null : onlyLayer ? belowLayer : below;
+      // 'shape': stamped only into the one shape you picked; elsewhere the object vanishes
+      const one = p.surface === 'shape' && p.target && belowShape && findUid(p.target);
+      const onlyLayer = p.surface === 'layer' || !!one;
+      const getter = p.surface === 'self' || (p.surface === 'shape' && !one) ? null : one ? () => belowShape(one) : onlyLayer ? belowLayer : below;
       const bd = getter ? pixels(getter()).data : null;
       const out = new ImageData(W, H), o = out.data;
       for (let i = 0; i < N; i++) {
@@ -5824,7 +5842,19 @@ const liveEffects = it => effectsOf(it).filter(e => e.on !== false).map(withDefa
 const isDistorter = it => !!(it && it.data && it.data.distorter);
 const padOf = list => list.reduce((a, e) => a + EFFECTS[e.type].pad(e), 2);
 function runChain(list, c, env) {
-  for (const e of list) { try { c = EFFECTS[e.type].run(c, e, { ...env, seed: e.seed | 0 }); } catch (err) { console.warn(e.type, err); } }
+  for (const e of list) {
+    try {
+      const out = EFFECTS[e.type].run(c, e, { ...env, seed: e.seed | 0 });
+      const m = e.mix == null ? 1 : Math.max(0, Math.min(1, e.mix / 100));
+      // effect opacity: mix the result with what went in (straight sum of the two, so 50% = half of each)
+      if (m < 1 && out && out !== c && out.width === c.width && out.height === c.height) {
+        const mixed = mkCanvas(c.width, c.height), x = mixed.getContext('2d');
+        x.globalAlpha = 1 - m; x.drawImage(c, 0, 0);
+        x.globalCompositeOperation = 'lighter'; x.globalAlpha = m; x.drawImage(out, 0, 0);
+        c = mixed;
+      } else c = out;
+    } catch (err) { console.warn(e.type, err); }
+  }
   return c;
 }
 function fitScale(R, s, maxPx) { return R.width * R.height * s * s > maxPx ? Math.sqrt(maxPx / (R.width * R.height)) : s; }
@@ -5837,7 +5867,7 @@ function renderTarget(E, list, s, clip, maxPx) {
   captureRoot = E;
   let src;
   try { src = drawScene(R, s, it => it === E || E.isDescendant(it) || it.isDescendant(E)); } finally { captureRoot = null; }
-  return { canvas: runChain(list, src, { R, s, G: E.bounds, below: belowGetter(E, R, s), belowLayer: belowGetter(E, R, s, true) }), rect: R };
+  return { canvas: runChain(list, src, { R, s, G: E.bounds, below: belowGetter(E, R, s), belowLayer: belowGetter(E, R, s, true), belowShape: T => drawScene(R, s, shapeFilter(T)) }), rect: R };
 }
 // Lazily paint what is stacked under E — for effects that press into the surface.
 // layerOnly: just the shapes beneath it in its own layer (no artboard, no other layers).
@@ -5847,6 +5877,9 @@ function belowFilter(E, layerOnly) {
   if (layerOnly) return it => it !== bgLayer && (isLayer(it) ? it === L : (isLayer(it.parent) ? it.parent === L && order.indexOf(it) < idx : true));
   return it => isLayer(it.parent) ? order.indexOf(it) < idx : true;
 }
+// just one shape (and what is inside it), for effects that work on a picked surface
+const shapeFilter = T => it => it !== bgLayer && (isLayer(it) ? it === layerOf(T) : it === T || it.isDescendant(T) || T.isDescendant(it));
+const findUid = uid => allObjects().find(o => o.data.uid === uid) || null;
 function belowGetter(E, R, s, layerOnly) {
   let c = null;
   return () => c || (c = drawScene(R, s, belowFilter(E, layerOnly)));
@@ -5998,7 +6031,10 @@ function effectCard(T, e) {
   const body = document.createElement('div');
   body.className = 'fxc-b';
   const set = (k, v, live) => setEffects(T, effectsOf(T).map(x => x.id === e.id ? { ...x, [k]: v } : x), live);
-  for (const d of def.params) {
+  const MIX = { k: 'mix', label: 'Opacity', min: 0, max: 100, def: 100, unit: '%', tip: 'How strongly this effect shows: 0% = off, 100% = full' };
+  if (p.mix == null) p.mix = 100;
+  for (const d of def.params.some(x => x.k === 'opacity') ? def.params : [...def.params, MIX]) {
+    if (d.when && !d.when(p)) continue;
     const row = document.createElement('div');
     row.className = 'row';
     row.innerHTML = `<label class="lbl">${d.label}</label>`;
@@ -6013,6 +6049,13 @@ function effectCard(T, e) {
       c.oninput = () => set('tint', c.value, true); c.onchange = () => set('tint', c.value);
       const wrap = document.createElement('label'); wrap.className = 'chk'; wrap.append(on);
       row.append(wrap, c);
+    } else if (d.type === 'target') {   // pick one object of the drawing
+      const sel = document.createElement('select');
+      sel.add(new Option('— pick a shape —', '', false, !p[d.k]));
+      for (const o of allObjects().filter(o => o !== T && !isGuide(o) && !isLayer(o)).reverse()) sel.add(new Option(o.name || o.className, ensureUid(o), false, o.data.uid === p[d.k]));
+      sel.title = 'The shape to stamp into — tip: you can also select it on the canvas, then come back here';
+      sel.onchange = () => set(d.k, sel.value);
+      row.appendChild(sel);
     } else if (d.type === 'select') {
       const sel = document.createElement('select');
       for (const [v, n] of d.options) sel.add(new Option(n, v, false, v === p[d.k]));
@@ -6229,7 +6272,7 @@ function bake(obj, steps, mode) {
   try { c = drawScene(R, s, it => it === obj || obj.isDescendant(it) || it.isDescendant(obj)); }
   finally { captureRoot = null; obj.opacity = saved[0]; obj.blendMode = saved[1]; L.opacity = saved[2]; }
   for (const st of steps) {
-    if (!st.area) { c = runChain(st.list, c, { R, s, G: obj.bounds, below: belowGetter(obj, R, s), belowLayer: belowGetter(obj, R, s, true) }); continue; }
+    if (!st.area) { c = runChain(st.list, c, { R, s, G: obj.bounds, below: belowGetter(obj, R, s), belowLayer: belowGetter(obj, R, s, true), belowShape: T => drawScene(R, s, shapeFilter(T)) }); continue; }
     // distorter: distorted inside its outline, untouched outside
     const dist = runChain(st.list, c, { R, s, G: st.area.bounds });
     const [p2, rule] = areaPath2D(st.area);
