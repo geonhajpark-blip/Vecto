@@ -8112,8 +8112,8 @@ function editText(t, isNew) {
 }
 // ---- Disperse: break a text into separate texts ----
 // a new text with these runs whose first letter sits on the baseline point `at`
-function textAt(runs, at, src) {
-  const G = makeRich(new Point(0, 0), runs, 'left');
+function textAt(runs, at, src, align) {
+  const G = makeRich(new Point(0, 0), runs, align || 'left');
   const t0 = G.children.find(c => c instanceof paper.PointText);
   if (t0) G.translate(at.subtract(t0.point));
   G.name = 'Text'; G.opacity = src.opacity; G.blendMode = src.blendMode;
@@ -8148,45 +8148,68 @@ function disperseWords() {
   commit();
   toast(`Dispersed into ${made.length} text${made.length === 1 ? '' : 's'} — move each one on its own`);
 }
-// the highlighted words become their own text; the words before and after stay exactly where they are
+// the highlighted words become their own text; every word (highlighted or not) stays exactly where it is drawn
 function splitHighlighted() {
   if (!textEdit) return;
   const { G, el } = textEdit, rg = textEdit.range;
   if (!rg || rg.collapsed) return;
+  // where the highlight starts and ends, counted in letters of the text (line breaks don't count: the editor shows them as blocks)
   const pre = document.createRange(); pre.selectNodeContents(el); pre.setEnd(rg.startContainer, rg.startOffset);
-  const a = pre.toString().length, b = a + rg.toString().length;
-  const sr = stage.getBoundingClientRect();
-  const runs = parseEditor(el), parts = [[], [], []];
-  let pos = 0;
-  for (const r of runs) {
-    const t = r.text, s0 = pos; pos += t.length;
-    const i0 = Math.max(0, Math.min(t.length, a - s0)), i1 = Math.max(0, Math.min(t.length, b - s0));
-    [t.slice(0, i0), t.slice(i0, i1), t.slice(i1)].forEach((x, k) => { if (x) parts[k].push({ ...r, text: x }); });
+  const noNL = x => x.replace(/\n/g, '').length, aN = noNL(pre.toString()), bN = aN + noNL(rg.toString());
+  const full = G.data.rich.runs.map(r => r.text).join('');
+  const at = n => { for (let i = 0, c = 0; i < full.length; i++) if (full[i] !== '\n') { if (c === n) return i; c++; } return full.length; };
+  const A = at(aN), B = bN > aN ? at(bN - 1) + 1 : A;
+  const owner = i => (i < A ? 0 : i < B ? 1 : 2);
+  // walk the drawn letters: which piece each one belongs to, line by line
+  const lines = [];
+  let fi = 0;
+  for (const t of G.children) {
+    if (!(t instanceof paper.PointText)) continue;
+    let line = lines[lines.length - 1];
+    if (!line || Math.abs(line.y - t.point.y) > 0.01) lines.push(line = { y: t.point.y, frags: [] });
+    let f = null;
+    for (let j = 0; j < t.content.length; j++) {
+      const ch = t.content[j];
+      while (fi < full.length && full[fi] !== ch) fi++;
+      if (fi >= full.length) break;
+      const p = owner(fi++);
+      if (f && f.p === p) f.e = j + 1; else line.frags.push(f = { t, s: j, e: j + 1, p });
+    }
   }
-  const trim = list => { list = mergeRuns(list.map(r => ({ ...r }))); while (list.length && !list[0].text.replace(/^[\s]+/, '')) list.shift(); if (list.length) list[0].text = list[0].text.replace(/^[\s]+/, ''); while (list.length && !list[list.length - 1].text.replace(/[\s]+$/, '')) list.pop(); if (list.length) list[list.length - 1].text = list[list.length - 1].text.replace(/[\s]+$/, ''); return list; };
-  // where a piece starts on screen: the first letter after any leading spaces
-  const startOf = (from, list) => {
-    const r = document.createRange(); r.selectNodeContents(el);
-    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n, seen = 0, done = false;
-    while (!done && (n = w.nextNode())) { for (let i = 0; i < n.data.length; i++, seen++) if (seen >= from && n.data[i].trim()) { r.setStart(n, i); r.setEnd(n, i + 1); done = true; break; } }
-    if (!done) return null;
-    const box = r.getBoundingClientRect(), size = list[0].size;
-    return view.viewToProject(new Point(box.left - sr.left, box.top - sr.top)).add(new Point(0, size * 0.92 + (box.height / view.zoom - size * 1.2) / 2));
-  };
-  const before = trim(parts[0]), mid = trim(parts[1]), after = trim(parts[2]);
-  if (!mid.length) return;
-  const atMid = startOf(a, mid), atAfter = after.length ? startOf(b, after) : null;
-  const t0 = G.children.find(c => c instanceof paper.PointText), keepAt = t0 && t0.point.clone();
+  const run = (f, text) => ({ ...runOfPointText(f.t), text });
+  const leftOf = (t, upto) => { measureCtx.font = cssFont(runOfPointText(t)); return measureCtx.measureText(t.content.slice(0, upto)).width; };
+  const align = G.data.rich.align || 'left', made = [[], [], []];
+  for (const p of [0, 1, 2]) {
+    let group = null;
+    const flush = () => {
+      if (!group) return;
+      const runs = mergeRuns(group.runs);
+      if (runs.some(r => r.text.trim())) made[p].push(textAt(runs, group.at, G, group.align));
+      group = null;
+    };
+    lines.forEach((ln, li) => {
+      const mine = ln.frags.filter(f => f.p === p && f.t.content.slice(f.s, f.e).trim());
+      if (!mine.length) { flush(); return; }
+      const whole = ln.frags.every(f => f.p === p || !f.t.content.slice(f.s, f.e).trim());
+      // the letters of this piece on this line, without spaces at either end
+      const segs = ln.frags.filter(f => f.p === p).map(f => ({ f, s: f.s, e: f.e }));
+      while (segs.length && !segs[0].f.t.content.slice(segs[0].s, segs[0].e).trim()) segs.shift();
+      while (segs.length && !segs[segs.length - 1].f.t.content.slice(segs[segs.length - 1].s, segs[segs.length - 1].e).trim()) segs.pop();
+      const s0 = segs[0], sl = segs[segs.length - 1], c0 = s0.f.t.content;
+      while (s0.s < s0.e && /\s/.test(c0[s0.s])) s0.s++;
+      while (sl.e > sl.s && /\s/.test(sl.f.t.content[sl.e - 1])) sl.e--;
+      const runs = segs.map(x => run(x.f, x.f.t.content.slice(x.s, x.e)));
+      const start = s0.f.t.point.add(new Point(leftOf(s0.f.t, s0.s), 0));
+      if (whole && group && group.whole && group.li === li - 1) { group.runs.push({ ...runs[0], text: '\n' }, ...runs); group.li = li; return; }
+      flush();
+      group = { runs, at: start, li, whole, align: whole ? align : 'left' };
+      if (!whole) flush();   // a line shared with another piece: this part stands on its own, left-aligned where it was
+    });
+    flush();
+  }
   textEdit = null; el.remove();
-  const made = [];
-  if (atAfter) made.push(textAt(after, atAfter, G));
-  const N = atMid ? textAt(mid, atMid, G) : null;
-  if (before.length) {
-    G.data.rich.runs = before; layoutRich(G);
-    const t1 = G.children.find(c => c instanceof paper.PointText);
-    if (keepAt && t1 && !frameOf(G)) G.translate(keepAt.subtract(t1.point));   // the first words don't move
-  } else G.remove();
-  selection = N ? [N] : made;
+  G.remove();
+  selection = made[1].length ? made[1] : made[0].concat(made[2]);
   commit();
   toast('Highlighted words are now their own text');
 }
