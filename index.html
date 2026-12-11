@@ -1844,7 +1844,7 @@ function drawOverlay() {
       }
     }
     new Path.Rectangle({ rectangle: b, strokeColor: SC, strokeWidth: zz });
-    if (state.tool === 'select' && !(drag && drag.type === 'move')) {
+    if ((state.tool === 'select' || (textEdit && selection.includes(textEdit.G))) && !(drag && drag.type === 'move')) {   // typing in a text: its box handles stay grabbable
       const pts = {
         nw: b.topLeft, n: b.topCenter, ne: b.topRight, e: b.rightCenter,
         se: b.bottomRight, s: b.bottomCenter, sw: b.bottomLeft, w: b.leftCenter
@@ -3151,8 +3151,11 @@ canvas.addEventListener('pointerdown', e => {
   document.activeElement && document.activeElement.blur && document.activeElement.blur();
   const p = toProject(e);
   if (textEdit && e.button === 0) {
-    const h = state.tool === 'select' && selection.includes(textEdit.G) ? handleAt(p) : null;   // double-clicked text: its handles scale it like a shape
+    const h = selection.includes(textEdit.G) ? handleAt(p) : null;
     if (!h || h.name === 'rotate') { e.preventDefault(); finishTextEdit(); return; }
+    // grabbing a handle of the text you are typing in: finish typing (saved as its own step) and resize the box (undo goes back one resize)
+    e.preventDefault(); finishTextEdit();
+    if (state.tool !== 'select') setTool('select');
   }
   if (cropState && e.button === 0) { cropDown(p); return; }
   if (persp && e.button === 0) { perspDown(p, e); return; }
