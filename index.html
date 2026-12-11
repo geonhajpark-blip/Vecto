@@ -639,6 +639,10 @@
   #maskSec .btn.on{background:var(--acc);border-color:var(--acc);color:#fff}
   #ctxMenu{position:fixed;z-index:60;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:4px;box-shadow:0 10px 26px rgba(0,0,0,.45);display:flex;flex-direction:column;min-width:200px}
   #ctxMenu[hidden]{display:none}
+  .blend-pick{position:fixed;z-index:70;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:4px;box-shadow:0 10px 26px rgba(0,0,0,.45);display:flex;flex-direction:column;max-height:70vh;overflow:auto;min-width:130px}
+  .blend-pick div{padding:4px 10px;border-radius:5px;cursor:pointer;white-space:nowrap;color:var(--text)}
+  .blend-pick div.cur{outline:1px solid var(--acc)}
+  .blend-pick div.hot{background:var(--acc);color:#fff}
   #ctxMenu button{background:none;border:0;color:var(--text);text-align:left;padding:5px 9px;border-radius:5px;cursor:pointer;font:inherit;display:flex;gap:16px;align-items:center;white-space:nowrap}
   #ctxMenu button:hover:not(:disabled){background:var(--acc);color:#fff}
   #ctxMenu button:disabled{opacity:.35;cursor:default}
@@ -5141,6 +5145,52 @@ $('#lyrOpacity').addEventListener('input', e => {
 });
 $('#lyrOpacity').addEventListener('change', () => commit());
 $('#lyrBlend').addEventListener('change', e => { activeLayer().blendMode = e.target.value; commit(); });
+// blend lists: hovering (or arrowing) through the modes previews each one live; click keeps it, Esc / click away puts it back
+const BLEND_PREVIEW = {
+  objBlend: v => { selection.forEach(i => { i.blendMode = v; }); scheduleFx(); },
+  lyrBlend: v => { activeLayer().blendMode = v; scheduleFx(); },
+};
+function openBlendPick(sel) {
+  const apply = BLEND_PREVIEW[sel.id], orig = sel.value;
+  const box = document.createElement('div'); box.className = 'blend-pick';
+  const r = sel.getBoundingClientRect();
+  let hot = -1;
+  const opts = [...sel.options];
+  const close = keep => {
+    box.remove(); document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', key, true);
+    if (keep && keep !== orig) { sel.value = keep; sel.dispatchEvent(new Event('change')); }
+    else { sel.value = orig; apply(orig); }
+  };
+  const show = i => { hot = i; [...box.children].forEach((d, k) => d.classList.toggle('hot', k === i)); sel.value = opts[i].value; apply(opts[i].value); box.children[i].scrollIntoView({ block: 'nearest' }); };
+  opts.forEach((o, i) => {
+    const d = document.createElement('div'); d.textContent = o.textContent;
+    if (o.value === orig) d.classList.add('cur');
+    d.onpointerenter = () => show(i);
+    d.onclick = () => close(o.value);
+    box.appendChild(d);
+  });
+  box.onpointerleave = () => { hot = -1; [...box.children].forEach(d => d.classList.remove('hot')); sel.value = orig; apply(orig); };
+  const away = e => { if (!box.contains(e.target)) { e.stopPropagation(); e.preventDefault(); close(null); } };
+  const key = e => {
+    if (e.key === 'Escape') close(null);
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { const i = hot < 0 ? opts.findIndex(o => o.value === orig) : hot; show(Math.max(0, Math.min(opts.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))); }
+    else if (e.key === 'Enter') close(hot >= 0 ? opts[hot].value : null);
+    else return;
+    e.preventDefault(); e.stopPropagation();
+  };
+  document.body.appendChild(box);
+  const h = box.offsetHeight, below = innerHeight - r.bottom - 6;
+  box.style.left = Math.min(r.left, innerWidth - box.offsetWidth - 6) + 'px';
+  box.style.top = (h <= below ? r.bottom + 2 : Math.max(6, r.top - h - 2)) + 'px';
+  box.style.minWidth = r.width + 'px';
+  setTimeout(() => { document.addEventListener('pointerdown', away, true); document.addEventListener('keydown', key, true); });
+  box.children[Math.max(0, opts.findIndex(o => o.value === orig))].scrollIntoView({ block: 'nearest' });
+}
+Object.keys(BLEND_PREVIEW).forEach(id => {
+  const sel = $('#' + id);
+  sel.addEventListener('mousedown', e => { if (e.button || sel.disabled) return; e.preventDefault(); sel.focus(); openBlendPick(sel); });
+  sel.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter' || (e.altKey && e.key === 'ArrowDown')) { e.preventDefault(); openBlendPick(sel); } });
+});
 
 // ---------- Effects engine ----------
 // Layers and objects carry data.effects = [{ id, type, on, ...params }], applied in order to their rendered pixels.
