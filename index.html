@@ -7752,7 +7752,8 @@ function applyCase(t, mode) {
 const frameOf = G => (isRich(G) && G.children.find(c => c.data && c.data.frame)) || null;
 const isBoxText = G => !!frameOf(G);
 function layoutBoxText(G, frame) {
-  const R = G.data.rich, box = frame.bounds, pad = R.pad !== undefined ? R.pad : 8;
+  const R = G.data.rich, pad = R.pad !== undefined ? R.pad : 8;
+  let box = frame.bounds;
   G.children.filter(c => c !== frame).forEach(c => c.remove());
   const maxW = Math.max(4, box.width - pad * 2);
   const measure = (t, st) => { measureCtx.font = cssFont(st); return measureCtx.measureText(t).width; };
@@ -7782,6 +7783,10 @@ function layoutBoxText(G, frame) {
     return { segs, w: segs.reduce((a, s) => a + s.w, 0), h };
   });
   const total = laid.reduce((a, l) => a + l.h * 1.2, 0) - (laid.length ? laid[laid.length - 1].h * 0.2 : 0);
+  if (total + pad * 2 > box.height + 0.5) {   // text no longer fits: the box grows taller (no text hanging outside its box)
+    frame.bounds = new Rectangle(box.left, box.top, box.width, total + pad * 2);
+    box = frame.bounds;
+  }
   let y = R.valign === 'middle' ? box.top + (box.height - total) / 2 : R.valign === 'bottom' ? box.bottom - pad - total : box.top + pad;
   for (const l of laid) {
     let x = R.align === 'center' ? box.center.x - l.w / 2 : R.align === 'right' ? box.right - pad - l.w : box.left + pad;
@@ -7947,15 +7952,15 @@ function placeEditor() {
     el.querySelectorAll('span[data-size]').forEach(sp => sp.style.fontSize = +sp.dataset.size * z + 'px');
   }
   const fr = frameOf(G), texts = G.children.filter(c => c instanceof paper.PointText);
+  // the top of the first line of text (box text may sit in the middle or at the bottom of its box)
+  const firstTop = () => { const y0 = Math.min(...texts.map(t => t.point.y)), first = texts.filter(t => Math.abs(t.point.y - y0) < 0.01); return y0 - Math.max(...first.map(t => t.fontSize)) * (fr ? 0.82 : 0.92); };
   let tl;
   if (fr) {
     const pad = G.data.rich.pad !== undefined ? G.data.rich.pad : 8;
-    tl = fr.bounds.topLeft.add(pad); el.style.width = Math.max(4, fr.bounds.width - pad * 2) * z + 'px';
-  } else if (texts.length) {
-    const y0 = texts[0].point.y, first = texts.filter(t => Math.abs(t.point.y - y0) < 0.01);
-    const big = Math.max(...first.map(t => t.fontSize));
-    tl = new Point(Math.min(...texts.map(t => t.point.x)), y0 - big * 0.92);
-  } else tl = G.bounds.topLeft;
+    tl = new Point(fr.bounds.left + pad, texts.length && texts.some(t => t.content.trim()) ? firstTop() : fr.bounds.top + pad);
+    el.style.width = Math.max(4, fr.bounds.width - pad * 2) * z + 'px';
+  } else if (texts.length) tl = new Point(Math.min(...texts.map(t => t.point.x)), firstTop());
+  else tl = G.bounds.topLeft;
   const p = view.projectToView(tl);
   el.style.left = p.x + 'px'; el.style.top = p.y + 'px';
   el.style.textAlign = G.data.rich.align || 'left';
