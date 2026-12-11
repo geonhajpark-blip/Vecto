@@ -177,11 +177,14 @@
   #objHead .ldot{display:none}
   #objHead{border-bottom:0;padding-top:10px;min-height:34px}
   /* object rows: quieter – eye / lock only on hover (or when hidden / locked) */
-  #objList .layer{border:0;border-radius:7px;padding:3px 6px;gap:8px}
+  #objList .layer{border:0;border-radius:7px;padding:6px 6px;gap:8px}
+  /* objects: the preview on top, its name underneath */
+  #objList .layer .ocell{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+  #objList .layer .ocell .lname{width:100%;flex:none;line-height:1.2}
   #objList .layer:hover{background:var(--panel2)}
   #objList .layer.sel{background:var(--acc-soft);border:0}
-  #objList .layer .thumb{width:22px;height:22px;border-radius:5px;box-shadow:0 0 0 1px rgba(255,255,255,.06)}
-  #objList .layer .thumb svg{width:18px;height:18px}
+  #objList .layer .thumb{width:38px;height:38px;border-radius:5px;box-shadow:0 0 0 1px rgba(255,255,255,.06)}
+  #objList .layer .thumb svg{width:32px;height:32px}
   #objList .layer > .ic{visibility:hidden}
   #objList .layer:hover > .ic,#objList .layer > .ic.on,#objList .layer.off > .ic:first-of-type{visibility:visible}
   #objList .layer > .ic.caret{visibility:visible}
@@ -263,7 +266,7 @@
   #layers .drop-above{box-shadow:inset 0 2px 0 var(--acc)}
   #layers .drop-below{box-shadow:inset 0 -2px 0 var(--acc)}
   #layers .drop-into{border-color:var(--acc)!important;background:var(--acc-soft)}
-  .layer{display:flex;align-items:center;gap:7px;padding:3px 5px;border-radius:6px;cursor:pointer;border:1px solid transparent}
+  .layer{display:flex;align-items:center;gap:7px;padding:7px 5px;border-radius:6px;cursor:pointer;border:1px solid transparent}
   .layer:hover{background:var(--panel2)}
   .layer.sel{background:var(--acc-soft);border-color:rgba(79,124,255,.45)}
   .layer.off .lname,.layer.off .thumb{opacity:.35}
@@ -606,7 +609,7 @@
   #objList .layer > .ic{order:5}
   #objList .layer > .ic.caret{order:0}
   #objList .layer .thumb.folder{background:var(--panel3);color:var(--muted)}
-  #objList .layer .thumb.folder svg{width:16px;height:16px}
+  #objList .layer .thumb.folder svg{width:22px;height:22px}
   #objList .layer .cnt{color:var(--muted);font-size:11.5px}
   #objList .drop-into{background:var(--acc-soft)!important;border-color:var(--acc)!important}
   kbd{font:10px ui-monospace,Menlo,monospace;background:var(--panel3);border-radius:3px;padding:1px 4px;color:var(--text)}
@@ -4534,8 +4537,10 @@ function objectRow(it, depth = 0) {
     refreshPanels(); drawOverlay();
   };
   const thumb = isFolder(it) ? Object.assign(document.createElement('div'), { className: 'thumb folder', innerHTML: FOLDER_ICON }) : thumbFor(it);
-  row.append(eye, thumb, name);
-  if (isFolder(it)) row.append(Object.assign(document.createElement('span'), { className: 'cnt', textContent: it.children.length }));
+  const cell = document.createElement('div'); cell.className = 'ocell';
+  cell.append(thumb, name);
+  if (isFolder(it)) name.append(Object.assign(document.createElement('span'), { className: 'cnt', textContent: ' · ' + it.children.length }));
+  row.append(eye, cell);
   if (isDistorter(it)) { const b = document.createElement('i'); b.className = 'fxb dist'; b.title = 'Invisible distorter'; row.append(b); }
   else if (effectsOf(it).length) { const b = document.createElement('i'); b.className = 'fxb'; b.title = 'Has effects'; row.append(b); }
   row.append(lock);
