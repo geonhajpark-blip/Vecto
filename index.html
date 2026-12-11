@@ -3087,6 +3087,7 @@ canvas.addEventListener('pointerdown', e => {
   }
   if (e.button !== 0) return;
   if (MIRROR.on && !pen.path && mirrorAxisDown(toProject(e, true))) { drawOverlay(); return; }
+  if (gradHandleDown(p, e)) { drawOverlay(); return; }
   Tools[state.tool].down(p, e);
   drawOverlay();
 });
@@ -3106,7 +3107,9 @@ canvas.addEventListener('pointermove', e => {
   if (persp) { perspMove(p, e); return; }
   if (casState) { casMove(p, e); return; }
   if (MIRROR.drag) { mirrorAxisMove(toProject(e, true), e); return; }
+  if (drag && drag.type === 'gradH') { gradHandleMove(p, e); drawOverlay(); return; }
   Tools[state.tool].move(p, e);
+  if (!drag && gradHandleAt(p)) setCursor(gradHandleAt(p).kind === 'line' ? 'grab' : 'move');
   if (MIRROR.on && !drag && !pen.path && mirrorHandleAt(toProject(e, true))) setCursor('move');
   drawOverlay();
 });
@@ -3116,6 +3119,7 @@ function pointerEnd(e) {
   if (cropState) { cropDrag = null; return; }
   if (persp) { perspUp(); return; }
   if (casState) { casUp(); return; }
+  if (drag && drag.type === 'gradH') { const d = drag; drag = null; if (d.moved) { commit(); updateGradUI(); } drawOverlay(); return; }
   Tools[state.tool].up(toProject(e), e);
   drawOverlay();
 }
@@ -8785,6 +8789,50 @@ Tools.gradient = {
     if (d.moved) commit();
   }
 };
+// grab the on-canvas gradient line: its two ends, its colour stops, or the line itself to move it
+function gradHandleAt(p) {
+  if (state.tool !== 'gradient' && GRAD.kind === 'solid') return null;
+  const it = gradTargets().find(i => isGrad(i.fillColor));
+  if (!it) return null;
+  const fc = it.fillColor, a = fc.origin, b = fc.destination, tol = 8 / view.zoom;
+  if (p.getDistance(b) < tol) return { it, kind: 'b' };
+  if (p.getDistance(a) < tol) return { it, kind: 'a' };
+  const D = it.data.grad, own = D && D.n === fc.gradient.stops.length && D.stops ? D.stops.map(x => x.o) : null;
+  if (own && own.length === GRAD.stops.length) for (let i = 0; i < own.length; i++) if (p.getDistance(a.add(b.subtract(a).multiply(own[i] || 0))) < tol) return { it, kind: 'stop', i };
+  const ab = b.subtract(a), L = ab.length;
+  if (L > 1e-6) { const t = p.subtract(a).dot(ab) / (L * L); if (t > 0 && t < 1 && p.getDistance(a.add(ab.multiply(t))) < tol * 0.7) return { it, kind: 'line' }; }
+  return null;
+}
+function gradHandleDown(p, e) {
+  const h = gradHandleAt(p);
+  if (!h) return false;
+  const fc = h.it.fillColor;
+  if (h.kind === 'stop') selectStop(h.i);
+  drag = { type: 'gradH', h, start: p, a0: fc.origin.clone(), b0: fc.destination.clone(), moved: false };
+  setCursor(h.kind === 'line' ? 'grabbing' : 'move');
+  return true;
+}
+function gradHandleMove(p, e) {
+  const d = drag, { h } = d;
+  if (!d.moved && p.getDistance(d.start) < 2 / view.zoom) return;
+  d.moved = true;
+  if (h.kind === 'stop') {
+    const ab = d.b0.subtract(d.a0), t = Math.max(0, Math.min(1, p.subtract(d.a0).dot(ab) / Math.max(1e-9, ab.length * ab.length)));
+    GRAD.stops[h.i].o = t; applyGrad(true); return;
+  }
+  let A = d.a0, B = d.b0;
+  if (h.kind === 'line') { const dv = p.subtract(d.start); A = d.a0.add(dv); B = d.b0.add(dv); }
+  else {
+    const fixed = h.kind === 'a' ? d.b0 : d.a0;
+    let v = snapPt(p).subtract(fixed);
+    if (e && e.shiftKey && v.length) { const ang = Math.round(v.angle / 45) * 45; v = new Point({ angle: ang, length: v.length }); }
+    if (v.length < 2 / view.zoom) return;
+    if (h.kind === 'a') A = fixed.add(v); else B = fixed.add(v);
+  }
+  gradTargets().filter(i => isGrad(i.fillColor)).forEach(it => { const c = it.fillColor.clone(); c.origin = A; c.destination = B; it.fillColor = c; });
+  if (GRAD.kind === 'linear') GRAD.angle = Math.round(B.subtract(A).angle);
+  repaint(); scheduleFx();
+}
 // on-canvas gradient line for the selected shape
 function drawGradOverlay(zz) {
   if (state.tool !== 'gradient' && GRAD.kind === 'solid') return;
