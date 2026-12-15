@@ -877,6 +877,73 @@
   .cg-learn kbd{border:1px solid var(--line);padding:0 4px;font-size:11px}
   #cgRename{position:fixed;z-index:160;height:24px;padding:0 6px}
   #cgRename[hidden]{display:none}
+  /* ---- Notes: a Google-Docs-like page at the side of the canvas ---- */
+  #notesWin{position:absolute;top:0;right:0;bottom:0;width:var(--nw,400px);max-width:calc(100% - 40px);z-index:8;display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line);box-shadow:-10px 0 30px rgba(0,0,0,.25)}
+  #notesWin[hidden]{display:none}
+  #stage.notes-open #zoomPill{right:calc(min(var(--nw,400px), 100% - 40px) + 12px)}
+  #stage.notes-open #tools,#stage.notes-open #appFloat{left:calc((100% - min(var(--nw,400px), 100% - 40px)) / 2);max-width:calc(100% - min(var(--nw,400px), 100% - 40px) - 16px)}
+  #notesRz{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:ew-resize;z-index:2}
+  #notesRz:hover,#notesRz.on{background:linear-gradient(90deg,transparent 3px,var(--acc) 3px,var(--acc) 5px,transparent 5px)}
+  .nt-head{display:flex;align-items:center;gap:6px;padding:8px 8px 4px 12px}
+  .nt-head .nt-ic{width:22px;height:22px;flex:none;color:#4285f4}
+  .nt-title{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2}
+  .nt-title b{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .nt-title small{font-size:11px;color:var(--muted)}
+  #notesBar{display:flex;flex-wrap:wrap;align-items:center;gap:1px;margin:4px 8px 8px;padding:3px 5px;background:var(--panel2);border-radius:20px}
+  #notesBar .nb{display:inline-grid;place-items:center;min-width:26px;height:26px;padding:0 3px;border:0;border-radius:5px;background:none;color:var(--text);cursor:pointer;font:inherit;font-size:13px}
+  #notesBar .nb:hover{background:var(--panel3)}
+  #notesBar .nb.on{background:var(--acc-soft);color:var(--acc)}
+  #notesBar .nb svg{width:17px;height:17px}
+  #notesBar .nsep{width:1px;height:18px;background:var(--line);margin:0 4px}
+  #notesBar select{flex:none;width:auto;min-width:72px;height:26px;border:0;border-radius:5px;background:none;color:var(--text);font:inherit;font-size:12.5px;padding:0 2px;cursor:pointer;max-width:104px}
+  #notesBar select:hover{background:var(--panel3)}
+  #notesBar select option{background:var(--panel);color:var(--text)}
+  #ntSize{width:32px;height:22px;text-align:center;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--text);font:inherit;font-size:12.5px;padding:0;-moz-appearance:textfield}
+  #ntSize::-webkit-inner-spin-button{display:none}
+  .nb .sw{display:block;width:14px;height:3px;margin-top:1px;border-radius:1px}
+  .nb.col{display:inline-flex!important;flex-direction:column;line-height:1}
+  #notesPage{flex:1;min-height:0;overflow:auto;background:#f8f9fa;padding:14px 12px 40px;scrollbar-width:thin}
+  :root:not([data-theme=light]) #notesPage{background:#2b2c30}
+  #notesDoc{min-height:calc(100% - 4px);box-sizing:border-box;background:#fff;color:#202124;box-shadow:0 1px 3px rgba(60,64,67,.3),0 4px 8px 3px rgba(60,64,67,.15);padding:40px 36px 60px;outline:none;
+    font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;letter-spacing:normal;white-space:pre-wrap;overflow-wrap:break-word;word-break:break-word;caret-color:#202124;tab-size:4;cursor:text}
+  #notesDoc:empty::before{content:attr(data-ph);color:#80868b;pointer-events:none}
+  #notesDoc ::selection{background:#c6dafc}
+  #notesDoc>*:first-child{margin-top:0}
+  #notesDoc p,#notesDoc div{margin:0}
+  #notesDoc h1{font-size:30px;font-weight:400;margin:0 0 4px;line-height:1.25}
+  #notesDoc h2{font-size:23px;font-weight:400;margin:18px 0 6px;line-height:1.3}
+  #notesDoc h3{font-size:19px;font-weight:400;margin:14px 0 4px;color:#434343;line-height:1.3}
+  #notesDoc h4{font-size:16px;font-weight:700;margin:12px 0 4px;color:#666}
+  #notesDoc h5{font-size:17px;font-weight:400;margin:0 0 12px;color:#666}
+  #notesDoc blockquote{margin:6px 0 6px 2px;padding:2px 0 2px 14px;border-left:3px solid #dadce0;color:#5f6368}
+  #notesDoc pre{margin:6px 0;padding:10px 12px;background:#f1f3f4;border-radius:6px;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap}
+  #notesDoc ul,#notesDoc ol{margin:2px 0;padding-left:28px}
+  #notesDoc li{padding-left:2px}
+  #notesDoc ol ol{list-style-type:lower-alpha}#notesDoc ol ol ol{list-style-type:lower-roman}
+  #notesDoc ul ul{list-style-type:circle}#notesDoc ul ul ul{list-style-type:square}
+  #notesDoc ul.checklist{list-style:none;padding-left:4px}
+  #notesDoc ul.checklist>li{position:relative;padding-left:26px}
+  #notesDoc ul.checklist>li::before{content:"";position:absolute;left:2px;top:.28em;width:13px;height:13px;border:1.5px solid #5f6368;border-radius:2px;background:#fff;cursor:pointer}
+  #notesDoc ul.checklist>li[data-checked]{color:#80868b;text-decoration:line-through}
+  #notesDoc ul.checklist>li[data-checked]::before{background:#1a73e8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px no-repeat;border-color:#1a73e8}
+  #notesDoc a{color:#1155cc;text-decoration:underline}
+  #notesDoc hr{border:0;border-top:1px solid #dadce0;margin:12px 0}
+  #notesDoc img{max-width:100%;height:auto;vertical-align:bottom}
+  #notesDoc table{border-collapse:collapse;margin:6px 0}#notesDoc td,#notesDoc th{border:1px solid #dadce0;padding:4px 8px;vertical-align:top}
+  .nt-foot{display:flex;justify-content:space-between;gap:8px;padding:5px 12px;font-size:11.5px;color:var(--muted);border-top:1px solid var(--line)}
+  #ntPal,#ntLinkPop,#ntLinkBub{position:fixed;z-index:60;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.35);padding:8px}
+  #ntPal{display:grid;grid-template-columns:repeat(10,18px);gap:3px}
+  #ntPal button{width:18px;height:18px;border-radius:50%;border:1px solid rgba(0,0,0,.15);cursor:pointer;padding:0}
+  #ntPal button:hover{transform:scale(1.15)}
+  #ntPal .wide{grid-column:span 10;width:auto;height:24px;border-radius:5px;background:var(--panel2);color:var(--text);font:inherit;font-size:12px;border:0;display:flex;align-items:center;justify-content:center;gap:6px}
+  #ntPal .wide:hover{transform:none;background:var(--panel3)}
+  #ntLinkPop{display:flex;flex-direction:column;gap:6px;width:280px}
+  #ntLinkPop input{height:28px;border:1px solid var(--line);border-radius:5px;background:var(--panel2);color:var(--text);padding:0 8px;font:inherit;font-size:12.5px}
+  #ntLinkPop .r{display:flex;justify-content:flex-end;gap:6px}
+  #ntLinkBub{display:flex;align-items:center;gap:6px;padding:5px 6px 5px 10px;font-size:12.5px;max-width:320px}
+  #ntLinkBub a{color:#8ab4f8;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  :root[data-theme=light] #ntLinkBub a{color:#1155cc}
+  #ntPal[hidden],#ntLinkPop[hidden],#ntLinkBub[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -893,6 +960,7 @@
     <div class="spacer"></div>
     <span id="cloudStat" class="local"></span>
     <button class="btn icon" id="bTheme" title="Light / dark theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
+    <button class="btn icon" id="bNotes" title="Notes for this project"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></button>
     <button class="btn icon" id="bLeft" title="Show / hide objects panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
     <button class="btn icon" id="bPanel" title="Show / hide panel (Tab)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
   </header>
@@ -919,6 +987,51 @@
   <div class="sbz" id="rzR" title="Drag to resize the right bar (double-click: reset)"></div>
 
   <main id="stage">
+    <div id="notesWin" hidden>
+      <div id="notesRz" title="Drag to resize the notes (double-click: reset)"></div>
+      <div class="nt-head">
+        <svg class="nt-ic" viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" opacity=".9"/><path d="M14 2v6h6" fill="#a1c2fa"/><path d="M8 12h8M8 15h8M8 18h5" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <div class="nt-title"><b id="ntDocName">Notes</b><small id="ntSaved">Notes for this project</small></div>
+        <button class="lp-ic" id="ntMenu" title="Download or copy the notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
+        <button class="lp-ic" id="ntClose" title="Close notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div id="notesBar">
+        <button class="nb" data-cmd="undo" title="Undo (⌘Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+        <button class="nb" data-cmd="redo" title="Redo (⇧⌘Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+        <span class="nsep"></span>
+        <select id="ntStyle" title="Styles (⌘⌥0–3)"><option value="p">Normal text</option><option value="h1">Title</option><option value="h5">Subtitle</option><option value="h2">Heading 1</option><option value="h3">Heading 2</option><option value="h4">Heading 3</option><option value="blockquote">Quote</option><option value="pre">Code</option></select>
+        <span class="nsep"></span>
+        <select id="ntFont" style="width:96px" title="Font"><option>Arial</option><option>Switzer</option><option>Georgia</option><option>Times New Roman</option><option>Verdana</option><option>Trebuchet MS</option><option>Courier New</option><option>Comic Sans MS</option></select>
+        <span class="nsep"></span>
+        <button class="nb" data-cmd="sizeDown" title="Decrease font size (⇧⌘,)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 12h12"/></svg></button>
+        <input id="ntSize" type="number" min="6" max="96" value="15" title="Font size">
+        <button class="nb" data-cmd="sizeUp" title="Increase font size (⇧⌘.)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 12h12M12 6v12"/></svg></button>
+        <span class="nsep"></span>
+        <button class="nb" data-cmd="bold" title="Bold (⌘B)"><b style="font-size:15px">B</b></button>
+        <button class="nb" data-cmd="italic" title="Italic (⌘I)"><i style="font-size:15px;font-family:Georgia,serif">I</i></button>
+        <button class="nb" data-cmd="underline" title="Underline (⌘U)"><u style="font-size:15px">U</u></button>
+        <button class="nb" data-cmd="strikeThrough" title="Strikethrough (⇧⌘X)"><s style="font-size:15px">S</s></button>
+        <button class="nb col" data-cmd="color" title="Text colour"><b style="font-size:14px">A</b><span class="sw" id="ntColSw" style="background:#202124"></span></button>
+        <button class="nb col" data-cmd="hilite" title="Highlight colour"><svg viewBox="0 0 24 24" style="width:15px;height:15px" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg><span class="sw" id="ntHlSw" style="background:#fff475"></span></button>
+        <span class="nsep"></span>
+        <button class="nb" data-cmd="link" title="Insert link (⌘K)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></button>
+        <button class="nb" data-cmd="hr" title="Horizontal line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12h16"/></svg></button>
+        <span class="nsep"></span>
+        <button class="nb" data-cmd="justifyLeft" title="Left align (⇧⌘L)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 10h10M4 14h16M4 18h10"/></svg></button>
+        <button class="nb" data-cmd="justifyCenter" title="Centre align (⇧⌘E)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></svg></button>
+        <button class="nb" data-cmd="justifyRight" title="Right align (⇧⌘R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M10 10h10M4 14h16M10 18h10"/></svg></button>
+        <button class="nb" data-cmd="justifyFull" title="Justify (⇧⌘J)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg></button>
+        <span class="nsep"></span>
+        <button class="nb" data-cmd="checklist" title="Checklist (⇧⌘9)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 3-3M3 15l2 2 3-3M12 7h9M12 16h9"/></svg></button>
+        <button class="nb" data-cmd="insertUnorderedList" title="Bulleted list (⇧⌘8)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/></svg></button>
+        <button class="nb" data-cmd="insertOrderedList" title="Numbered list (⇧⌘7)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 6h10M10 12h10M10 18h10"/><path d="M4 4.5h1.2V9M4 14h2.2L4 17.5h2.4" stroke-width="1.4"/></svg></button>
+        <button class="nb" data-cmd="outdent" title="Decrease indent (⌘[)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 6h9M11 12h9M4 18h16M4 6h0M7 9l-3 3 3 3"/></svg></button>
+        <button class="nb" data-cmd="indent" title="Increase indent (⌘])"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 6h9M11 12h9M4 18h16M4 9l3 3-3 3"/></svg></button>
+        <button class="nb" data-cmd="removeFormat" title="Clear formatting (⌘\)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5h12M12 5l-4 14M14 15l5 5M19 15l-5 5"/></svg></button>
+      </div>
+      <div id="notesPage"><div id="notesDoc" contenteditable="true" spellcheck="true" data-ph="Type your notes here…"></div></div>
+      <div class="nt-foot"><span id="ntCount">0 words</span><span id="ntHint">* list · [] checklist · # heading</span></div>
+    </div>
     <div id="guideBanner" hidden><span>Guide mode</span><button class="btn mini primary" id="guideDone">Done (Esc)</button></div>
     <canvas id="canvas"></canvas>
     <div id="appFloat"></div>
@@ -1597,6 +1710,7 @@ function restore(json) {
   artLayer.data = {};   // older states may not store a canvas size: fall back to the default instead of keeping the current one
   artLayer.importJSON(json);
   applyBoardFromDoc();
+  if (NT_READY && !restore.keepNotes) notesFromDoc();
   activeLyr = layers()[Math.min(idx, layers().length - 1)] || null;
   adoptLoose();
   mirrorFreeStale();
@@ -1615,10 +1729,12 @@ const docName = () => (curDoc().name || 'artwork').replace(/[\\/:*?"<>|]+/g, '-'
 function saveDocList() { try { localStorage.setItem(DOCS_KEY, JSON.stringify({ list: DOCS.list.map(d => ({ id: d.id, name: d.name, emb: d.emb })), cur: DOCS.cur })); } catch (e) {} }
 function saveDocLocal() {
   cloudMark(DOCS.cur);
+  history[hIndex] = notesInto(history[hIndex]);   // the notes ride along with whatever drawing step is current
   try { localStorage.setItem(docKey(DOCS.cur), history[hIndex]); }
   catch (e) { if (!saveDocLocal.warned) { saveDocLocal.warned = true; toast('Browser storage is full: use Save project (⌘S) to keep this work'); } }
 }
 function leaveDoc() {
+  if (NT_READY) notesFlush();
   if (pen.path) finishPen();
   if (MIRROR.on) mirrorOff();
   if (typeof textEdit !== 'undefined' && textEdit) finishTextEdit();
@@ -1641,6 +1757,7 @@ function enterDoc(id, fresh) {
   syncCounters();
   if (d.view) { view.zoom = d.view.zoom; view.center = d.view.center; } else fit();
   refresh(); renderTabs();
+  if (NT_READY) notesFromDoc();
 }
 function switchDoc(id) { if (id === DOCS.cur) return; leaveDoc(); enterDoc(id); }
 function newDoc(name) {
@@ -1670,6 +1787,7 @@ async function closeDoc(id) {
 function renameDoc(id, name) { const d = DOCS.list.find(x => x.id === id); if (!d) return; d.name = (name || '').trim() || d.name; saveDocList(); renderTabs(); cloudMark(id); }
 function renderTabs() {
   const box = $('#docTabs'); box.innerHTML = '';
+  if (NT_READY) notesStatus();
   for (const d of DOCS.list) {
     const t = document.createElement('div');
     t.className = 'dtab' + (d.id === DOCS.cur ? ' on' : '');
@@ -1731,7 +1849,10 @@ function redo() {
 // working in — effects, appearance — stays open and you step back one change at a time.
 function restoreKeepSel(json) {
   const paths = selection.map(it => { const p = []; for (let x = it; x && x !== artLayer; x = x.parent) p.unshift(x.index); return [p, it.name, it.className]; });
-  restore(json);
+  const notes = artLayer.data.notes;
+  restore.keepNotes = true;
+  try { restore(json); } finally { restore.keepNotes = false; }
+  if (notes) artLayer.data.notes = notes; else delete artLayer.data.notes;   // drawing undo never changes the notes
   const back = [];
   for (const [p, name, cls] of paths) {
     let x = artLayer;
@@ -2133,7 +2254,7 @@ $('#pcSmooth').oninput = e => setPencil({ smooth: +e.target.value });
 $('#pcPressure').onchange = e => setPencil({ pressure: e.target.checked });
 // [ and ] change the pencil size, like a brush
 window.addEventListener('keydown', e => {
-  if (state.tool !== 'pencil' || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || textEdit) return;
+  if (state.tool !== 'pencil' || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || document.activeElement.isContentEditable || textEdit) return;
   if (e.key === '[' || e.key === ']') { e.preventDefault(); e.stopImmediatePropagation(); const s = +PENCIL.size; setPencil({ size: Math.max(0.5, Math.min(80, e.key === ']' ? s + Math.max(0.5, Math.round(s * 0.2 * 2) / 2) : s - Math.max(0.5, Math.round(s * 0.2 * 2) / 2))) }); }
 }, true);
 syncPencilUI();
@@ -4179,7 +4300,7 @@ function ptHandleNudge(dx, dy, alone) {
 }
 window.addEventListener('keydown', e => {
   if (state.tool !== 'direct' || e.metaKey || e.ctrlKey) return;
-  if (e.target.closest && e.target.closest('input, textarea, select')) return;
+  if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
   if (typeof ref !== 'undefined' && (ref.full || ref.focus)) return;
   const k = e.key.toLowerCase();
   let used = true;
@@ -5072,6 +5193,7 @@ function importSVGText(text, fname) {
 // are already inside it) plus the video and sound files that otherwise live only in this browser's IndexedDB.
 const blobToDataURL = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
 async function saveProject() {
+  if (NT_READY) notesFlush();
   if (textEdit) finishTextEdit();
   if (pen.path) finishPen();
   commit();
@@ -7600,7 +7722,7 @@ $('#refHead').addEventListener('dblclick', e => { if (!e.target.closest('button'
 // keys while the reference window has focus: F full screen, G side by side, ←/→ next image, Esc leaves full screen
 window.addEventListener('keydown', e => {
   if (refWin.hidden || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.target.closest && e.target.closest('input, textarea, select')) return;
+  if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
   if (!(ref.full || ref.focus)) return;
   const k = e.key.toLowerCase();
   let used = true;
@@ -7691,7 +7813,7 @@ if (!ref.list.length) refKV('list').then(l => { if (Array.isArray(l) && l.length
 
 // ---------- Clipboard ----------
 const CLIP_MARK = 'vectra-shapes';
-const editingText = t => t && t.closest && t.closest('input, textarea, select');
+const editingText = t => t && t.closest && t.closest('input, textarea, select, [contenteditable]');
 document.addEventListener('copy', e => {
   if (editingText(e.target) || builder.active || !selection.length) return;
   copySel(); e.clipboardData.setData('text/plain', CLIP_MARK); e.preventDefault();
@@ -9520,6 +9642,518 @@ function demo() {
   const s = new Path.Star({ center: [430, 400], points: 5, radius1: 110, radius2: 50, fillColor: '#facc15', name: 'Star 1' });
   return [c, r, s];
 }
+// ---------- Notes: a page at the side of the canvas, written like a Google Doc ----------
+// Each project tab has its own notes. They live in the document (artLayer.data.notes), so they autosave, go to the
+// cloud and into project files with the drawing, but drawing undo (⌘Z on the canvas) never changes them: the
+// notes have their own undo while you type in them.
+const NOTES = { timer: 0, open: false, w: 400, color: '#202124', hl: '#fff475', range: null, linkA: null };
+const notesWin = $('#notesWin'), notesDoc = $('#notesDoc');
+// only plain document formatting survives: no scripts, frames, event handlers or outside styles
+const NT_TAGS = new Set(['P', 'DIV', 'BR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'DEL', 'SPAN', 'FONT', 'A', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'PRE', 'CODE', 'HR', 'IMG', 'SUB', 'SUP', 'MARK', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TD', 'TH']);
+const NT_DROP = /^(SCRIPT|STYLE|IFRAME|FRAME|FRAMESET|OBJECT|EMBED|APPLET|SVG|MATH|TEMPLATE|NOSCRIPT|TITLE|META|LINK|BASE|FORM|INPUT|BUTTON|SELECT|TEXTAREA|AUDIO|VIDEO|SOURCE|TRACK|CANVAS|HEAD)$/;
+const NT_CSS = new Set(['white-space', 'color', 'background-color', 'font-family', 'font-size', 'font-weight', 'font-style', 'text-decoration', 'text-decoration-line', 'text-align', 'margin-left', 'padding-left', 'vertical-align']);
+function notesClean(html) {
+  const doc = document.implementation.createHTMLDocument('');
+  const box = doc.createElement('div'); box.innerHTML = html || '';
+  const walk = el => {
+    for (const n of [...el.childNodes]) {
+      if (n.nodeType === 3) continue;
+      if (n.nodeType !== 1) { n.remove(); continue; }
+      const tag = n.nodeName.toUpperCase();
+      if (NT_DROP.test(tag)) { n.remove(); continue; }
+      walk(n);
+      if (!NT_TAGS.has(tag)) { n.replaceWith(...n.childNodes); continue; }
+      for (const a of [...n.attributes]) {
+        const k = a.name.toLowerCase(), v = a.value;
+        let keep = false;
+        if (k === 'style') {
+          const out = [];
+          for (const part of v.split(';')) {
+            const i = part.indexOf(':'); if (i < 0) continue;
+            const prop = part.slice(0, i).trim().toLowerCase(), val = part.slice(i + 1).trim();
+            if (NT_CSS.has(prop) && !/url\(|expression|javascript:|[<>]/i.test(val)) out.push(prop + ':' + val);
+          }
+          if (out.length) { n.setAttribute('style', out.join(';')); continue; }
+        }
+        else if (k === 'href' && tag === 'A') keep = /^(https?:|mailto:)/i.test(v.trim());
+        else if (k === 'src' && tag === 'IMG') keep = /^data:image\/(png|jpe?g|gif|webp);base64,/i.test(v) || /^https:\/\//i.test(v);
+        else if (k === 'class') { const c = v.split(/\s+/).filter(x => x === 'checklist'); if (c.length) { n.setAttribute('class', c.join(' ')); continue; } }
+        else if (k === 'data-checked' && tag === 'LI') keep = true;
+        else if ((k === 'alt' || k === 'width' || k === 'height') && tag === 'IMG') keep = true;
+        else if ((k === 'colspan' || k === 'rowspan') && /^T[DH]$/.test(tag)) keep = true;
+        else if ((k === 'color' || k === 'face') && tag === 'FONT') keep = !/[<>"]/.test(v);
+        if (!keep) n.removeAttribute(a.name);
+      }
+      if (tag === 'IMG' && !n.getAttribute('src')) { n.remove(); continue; }
+      if (tag === 'A') { n.setAttribute('rel', 'noopener noreferrer'); n.setAttribute('target', '_blank'); }
+    }
+  };
+  walk(box);
+  return box.innerHTML;
+}
+const notesEmpty = () => !notesDoc.textContent.trim() && !notesDoc.querySelector('img, hr, li');
+function notesHTML() { return notesEmpty() ? '' : notesDoc.innerHTML; }
+// show the open tab's notes (after a tab switch, opening a project or loading from the cloud)
+function notesFromDoc() {
+  clearTimeout(NOTES.timer); NOTES.timer = 0;
+  const html = (artLayer.data && artLayer.data.notes) || '';
+  if (notesHTML() !== html) notesDoc.innerHTML = notesClean(html);
+  notesStatus(); notesCount();
+}
+// write what is typed into the document (a moment after typing stops, or right away before saving / switching tabs)
+function notesFlush() {
+  if (!NOTES.timer) return;
+  clearTimeout(NOTES.timer); NOTES.timer = 0;
+  const html = notesHTML();
+  if (((artLayer.data && artLayer.data.notes) || '') === html) return notesStatus();
+  if (html) artLayer.data.notes = html; else delete artLayer.data.notes;
+  saveDocLocal();
+  notesStatus();
+}
+// the saved state carries the current notes, whatever drawing step it is
+function notesInto(json) {
+  const n = (artLayer.data && artLayer.data.notes) || '';
+  if (typeof json !== 'string' || !json) return json;
+  if (!n && !json.includes('"notes":')) return json;
+  if (n && json.includes('"notes":' + JSON.stringify(n))) return json;
+  try {
+    const o = JSON.parse(json), L = Array.isArray(o) ? o[1] : null;
+    if (!L || typeof L !== 'object') return json;
+    L.data = { ...(L.data || {}) };
+    if (n) L.data.notes = n; else delete L.data.notes;
+    return JSON.stringify(o);
+  } catch (e) { return json; }
+}
+function notesChanged() {
+  notesStatus('Saving…'); notesCount();
+  clearTimeout(NOTES.timer); NOTES.timer = setTimeout(() => { NOTES.timer = 1; notesFlush(); }, 700);
+}
+function notesStatus(t) {
+  $('#ntDocName').textContent = (curDoc().name || 'Untitled') + ' — notes';
+  $('#ntSaved').textContent = t || (CLOUD.on ? 'Saved with this project (and to your account)' : 'Saved with this project');
+}
+function notesCount() {
+  const t = notesDoc.innerText || '', w = (t.match(/\S+/g) || []).length, c = t.replace(/\n/g, '').length;
+  $('#ntCount').textContent = `${w} word${w === 1 ? '' : 's'} · ${c} character${c === 1 ? '' : 's'}`;
+}
+function setNotes(open, focus) {
+  NOTES.open = open;
+  notesWin.hidden = !open; stage.classList.toggle('notes-open', open);
+  $('#bNotes').classList.toggle('on', open);
+  if (open) { notesFromDoc(); if (focus) { notesDoc.focus(); notesCaretEnd(); } }
+  else { notesFlush(); ntClosePops(); }
+  try { localStorage.setItem('vectra-notes', JSON.stringify({ open, w: NOTES.w })); } catch (e) {}
+}
+function notesCaretEnd() { const r = document.createRange(); r.selectNodeContents(notesDoc); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+function setNotesW(w) { NOTES.w = Math.round(Math.max(280, Math.min(900, w))); notesWin.style.setProperty('--nw', NOTES.w + 'px'); stage.style.setProperty('--nw', NOTES.w + 'px'); }
+// --- the caret's place in the notes ---
+function ntRange() { const s = getSelection(); return s.rangeCount && notesDoc.contains(s.getRangeAt(0).commonAncestorContainer) ? s.getRangeAt(0) : null; }
+function ntSave() { const r = ntRange(); if (r) NOTES.range = r.cloneRange(); }
+function ntBack() {   // back to where the caret was (a toolbar list or the size box may have taken it away)
+  const live = ntRange();
+  notesDoc.focus();
+  if (!live && NOTES.range && notesDoc.contains(NOTES.range.startContainer)) { const s = getSelection(); s.removeAllRanges(); s.addRange(NOTES.range); }
+}
+function ntBlock(node) { for (let n = node && (node.nodeType === 1 ? node : node.parentNode); n && n !== notesDoc; n = n.parentNode) if (/^(P|DIV|H[1-6]|BLOCKQUOTE|PRE|LI)$/.test(n.nodeName) && n.parentNode) return n; return null; }
+function ntUp(node, sel) { for (let n = node && (node.nodeType === 1 ? node : node.parentNode); n && n !== notesDoc; n = n.parentNode) if (n.matches && n.matches(sel)) return n; return null; }
+function ntExec(cmd, val) {
+  ntBack(); document.execCommand('styleWithCSS', false, true); document.execCommand(cmd, false, val);
+  if (/List$|dent$/.test(cmd)) { ntTidy(); if (cmd === 'insertUnorderedList') ntSplitList(false); }
+  notesChanged(); ntUpdateBar();
+}
+// font size in px: the browser only knows sizes 1–7, so size 7 is used as a marker and swapped for the real size
+function ntFixFonts(px) {
+  for (const f of notesDoc.querySelectorAll('font[size]')) {
+    const sp = document.createElement('span');
+    sp.style.fontSize = (f.getAttribute('size') === '7' && px ? px : 15) + 'px';
+    if (f.color) sp.style.color = f.color; if (f.face) sp.style.fontFamily = f.face;
+    sp.append(...f.childNodes); f.replaceWith(sp);
+  }
+  for (const sp of notesDoc.querySelectorAll('span[style*="xxx-large"]')) sp.style.fontSize = (px || 15) + 'px';
+}
+function ntSetSize(px) {
+  px = Math.max(6, Math.min(96, Math.round(px) || 15));
+  ntBack();
+  NOTES.size = px;
+  document.execCommand('styleWithCSS', false, false); document.execCommand('fontSize', false, '7'); document.execCommand('styleWithCSS', false, true);
+  ntFixFonts(px);
+  $('#ntSize').value = px;
+  notesChanged();
+}
+function ntCurSize() { const r = ntRange(); const n = r && (r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentNode); return n ? Math.round(parseFloat(getComputedStyle(n).fontSize)) : 15; }
+function ntSetBlock(tag) {
+  ntBack();
+  const r = ntRange(), li = r && ntUp(r.startContainer, 'li');
+  if (li && tag !== 'p') document.execCommand(ntUp(li, 'ol') ? 'insertOrderedList' : 'insertUnorderedList');   // a heading takes the line out of its list
+  document.execCommand('formatBlock', false, '<' + tag + '>');
+  notesChanged(); ntUpdateBar();
+}
+function ntChecklist() {
+  ntBack();
+  const r = ntRange(); if (!r) return;
+  const ul = ntUp(r.startContainer, 'ul');
+  if (ul && ul.classList.contains('checklist')) { document.execCommand('insertUnorderedList'); }
+  else if (ul) ul.classList.add('checklist');
+  else {
+    if (ntUp(r.startContainer, 'ol')) document.execCommand('insertOrderedList');
+    document.execCommand('insertUnorderedList');
+    ntTidy(); ntSplitList(true);
+  }
+  notesChanged(); ntUpdateBar();
+}
+// the toolbar shows the formatting where the caret is
+function ntUpdateBar() {
+  const r = ntRange(); if (!r) return;
+  for (const c of ['bold', 'italic', 'underline', 'strikeThrough', 'insertUnorderedList', 'insertOrderedList', 'justifyLeft', 'justifyCenter', 'justifyRight', 'justifyFull']) {
+    const b = notesWin.querySelector(`.nb[data-cmd="${c}"]`); let on = false; try { on = document.queryCommandState(c); } catch (e) {}
+    b.classList.toggle('on', on);
+  }
+  const ul = ntUp(r.startContainer, 'ul'), chk = !!(ul && ul.classList.contains('checklist'));
+  notesWin.querySelector('.nb[data-cmd="checklist"]').classList.toggle('on', chk);
+  if (chk) notesWin.querySelector('.nb[data-cmd="insertUnorderedList"]').classList.remove('on');
+  const blk = ntUp(r.startContainer, 'h1,h2,h3,h4,h5,blockquote,pre');
+  $('#ntStyle').value = blk ? blk.nodeName.toLowerCase() : 'p';
+  let f = ''; try { f = (document.queryCommandValue('fontName') || '').split(',')[0].replace(/["']/g, '').trim(); } catch (e) {}
+  const fo = [...$('#ntFont').options].find(o => o.value.toLowerCase() === f.toLowerCase());
+  if (fo) $('#ntFont').value = fo.value;
+  if (document.activeElement !== $('#ntSize')) $('#ntSize').value = ntCurSize();
+  ntLinkBubble();
+}
+// --- keeping the page tidy: lists and headings never sit inside a paragraph, and each list keeps its own kind ---
+function ntCaret() {
+  const r = ntRange(); if (!r) return null;
+  const n = r.startContainer, o = r.startOffset;
+  return n.nodeType === 3 ? { n, o } : { el: n, before: n.childNodes[o] || null };
+}
+function ntCaretBack(c) {
+  if (!c) return;
+  const s = getSelection(), r = document.createRange();
+  try {
+    if (c.n && c.n.isConnected) r.setStart(c.n, Math.min(c.o, c.n.length));
+    else if (c.before && c.before.isConnected) r.setStartBefore(c.before);
+    else if (c.el && c.el.isConnected) r.setStart(c.el, c.el.childNodes.length);
+    else return;
+  } catch (e) { return; }
+  r.collapse(true); s.removeAllRanges(); s.addRange(r);
+}
+const NT_BLOCK = /^(UL|OL|BLOCKQUOTE|PRE|H[1-6]|P|DIV|TABLE|HR)$/;
+function ntTidy() {
+  const wraps = [...notesDoc.querySelectorAll('p, div, h1, h2, h3, h4, h5, h6')].filter(w => [...w.children].some(c => NT_BLOCK.test(c.nodeName)));
+  const loose = [...notesDoc.childNodes].some(n => (n.nodeType === 3 && n.data.trim()) || (n.nodeType === 1 && !NT_BLOCK.test(n.nodeName)));
+  if (!wraps.length && !loose) return;
+  const c = ntCaret();
+  if (loose) {   // text sitting straight on the page (after leaving a list) goes into its own paragraph
+    let cur = null;
+    for (const n of [...notesDoc.childNodes]) {
+      if (n.nodeType === 1 && NT_BLOCK.test(n.nodeName)) { cur = null; continue; }
+      if (n.nodeType === 3 && !n.data.trim() && !cur) { if (n.data.includes('\n') || !n.data) n.remove(); continue; }
+      if (!cur) { cur = document.createElement('p'); n.before(cur); }
+      cur.appendChild(n);
+    }
+  }
+  for (const w of wraps.reverse()) {
+    if (!w.isConnected) continue;
+    const out = []; let cur = null;
+    for (const ch of [...w.childNodes]) {
+      if (ch.nodeType === 1 && NT_BLOCK.test(ch.nodeName)) { cur = null; out.push(ch); continue; }
+      if (!cur) { cur = document.createElement(w.nodeName === 'DIV' ? 'p' : w.nodeName.toLowerCase()); if (w.getAttribute('style')) cur.setAttribute('style', w.getAttribute('style')); out.push(cur); }
+      cur.appendChild(ch);
+    }
+    w.replaceWith(...out.filter(x => !(x.nodeName === 'P' && !x.querySelector('br, img') && !x.textContent.trim())));
+  }
+  ntCaretBack(c);
+}
+// the list line at the caret becomes its own list (bulleted, or a checklist) instead of joining the list next to it
+function ntSplitList(want) {
+  const r = ntRange(), li = r && ntUp(r.startContainer, 'li'), ul = li && li.parentNode;
+  if (!ul || ul.nodeName !== 'UL' || ul.classList.contains('checklist') === want) return;
+  const c = ntCaret();
+  const mine = document.createElement('ul'); if (want) mine.className = 'checklist';
+  const before = [], after = []; let seen = false;
+  for (const x of [...ul.childNodes]) { if (x === li) { seen = true; continue; } (seen ? after : before).push(x); }
+  mine.appendChild(li);
+  const rest = ul.cloneNode(false); after.forEach(x => rest.appendChild(x));
+  ul.after(mine); if (after.length) mine.after(rest);
+  if (!before.length) ul.remove();
+  ntCaretBack(c);
+}
+// --- colour palette (text colour / highlight) ---
+const NT_COLORS = ['#000000', '#434343', '#666666', '#999999', '#b7b7b7', '#cccccc', '#d9d9d9', '#efefef', '#f3f3f3', '#ffffff',
+  '#980000', '#ff0000', '#ff9900', '#ffff00', '#00ff00', '#00ffff', '#4a86e8', '#0000ff', '#9900ff', '#ff00ff',
+  '#e6b8af', '#f4cccc', '#fce5cd', '#fff2cc', '#d9ead3', '#d0e0e3', '#c9daf8', '#cfe2f3', '#d9d2e9', '#ead1dc',
+  '#cc4125', '#e06666', '#f6b26b', '#ffd966', '#93c47d', '#76a5af', '#6d9eeb', '#6fa8dc', '#8e7cc3', '#c27ba0',
+  '#85200c', '#990000', '#b45f06', '#bf9000', '#38761d', '#134f5c', '#1155cc', '#0b5394', '#351c75', '#741b47'];
+function ntClosePops() { for (const id of ['ntPal', 'ntLinkPop']) { const e = document.getElementById(id); if (e) e.remove(); } }
+function ntPlace(pop, anchor) {
+  document.body.appendChild(pop);
+  const a = anchor.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  pop.style.left = Math.max(6, Math.min(innerWidth - w - 6, a.left)) + 'px';
+  pop.style.top = (a.bottom + 4 + h > innerHeight ? Math.max(6, a.top - h - 4) : a.bottom + 4) + 'px';
+}
+function ntPalette(btn, kind) {
+  const had = document.getElementById('ntPal'); ntClosePops(); if (had && had._kind === kind) return;
+  ntSave();
+  const pop = document.createElement('div'); pop.id = 'ntPal'; pop._kind = kind;
+  const none = document.createElement('button'); none.className = 'wide'; none.textContent = kind === 'hl' ? 'No highlight' : 'Default colour';
+  none.onclick = () => { ntClosePops(); kind === 'hl' ? ntExec('hiliteColor', 'transparent') : ntExec('foreColor', '#202124'); };
+  pop.append(none);
+  for (const c of NT_COLORS) {
+    const b = document.createElement('button'); b.style.background = c; b.title = c;
+    b.onclick = () => { ntClosePops(); ntPick(kind, c); };
+    pop.append(b);
+  }
+  const custom = document.createElement('button'); custom.className = 'wide'; custom.textContent = 'Custom…';
+  const inp = document.createElement('input'); inp.type = 'color'; inp.value = kind === 'hl' ? NOTES.hl : NOTES.color; inp.style.cssText = 'position:absolute;opacity:0;width:0;height:0';
+  custom.onclick = () => inp.click();
+  inp.onchange = () => { ntClosePops(); ntPick(kind, inp.value); };
+  pop.append(custom, inp);
+  pop.addEventListener('pointerdown', e => { if (e.target !== inp) e.preventDefault(); });
+  ntPlace(pop, btn);
+}
+function ntPick(kind, c) {
+  if (kind === 'hl') { NOTES.hl = c; $('#ntHlSw').style.background = c; ntExec('hiliteColor', c); }
+  else { NOTES.color = c; $('#ntColSw').style.background = c; ntExec('foreColor', c); }
+}
+// --- links ---
+function ntURL(v) {
+  v = (v || '').trim(); if (!v) return '';
+  if (/^(https?:|mailto:)/i.test(v)) return v;
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return 'mailto:' + v;
+  if (/^[\w-]+(\.[\w-]+)+([/?#].*)?$/.test(v)) return 'https://' + v;
+  return '';
+}
+function ntLinkPop(anchorEl) {
+  ntClosePops(); ntSave();
+  const r = NOTES.range, a = r && ntUp(r.startContainer, 'a');
+  const pop = document.createElement('div'); pop.id = 'ntLinkPop';
+  pop.innerHTML = '<input id="ntLinkText" placeholder="Text"><input id="ntLinkUrl" placeholder="Paste or type a link"><div class="r"><button class="btn mini" id="ntLinkCancel">Cancel</button><button class="btn mini primary" id="ntLinkOk">Apply</button></div>';
+  const text = pop.querySelector('#ntLinkText'), url = pop.querySelector('#ntLinkUrl');
+  text.value = a ? a.textContent : (r ? r.toString() : '');
+  url.value = a ? a.getAttribute('href') : '';
+  const ok = () => {
+    const href = ntURL(url.value);
+    if (!href) { url.focus(); url.style.borderColor = 'var(--danger)'; return; }
+    ntClosePops(); ntBack();
+    const label = text.value.trim() || url.value.trim();
+    if (a) { a.href = href; if (label !== a.textContent) a.textContent = label; }
+    else {
+      const s = getSelection();
+      if (s.isCollapsed || (r && r.toString() !== label)) { document.execCommand('insertText', false, label); const r2 = s.getRangeAt(0), rr = document.createRange(); rr.setStart(r2.endContainer, r2.endOffset - label.length); rr.setEnd(r2.endContainer, r2.endOffset); s.removeAllRanges(); s.addRange(rr); }
+      document.execCommand('createLink', false, href);
+      s.collapseToEnd();
+    }
+    notesDoc.querySelectorAll('a').forEach(x => { x.target = '_blank'; x.rel = 'noopener noreferrer'; });
+    notesChanged(); ntUpdateBar();
+  };
+  pop.querySelector('#ntLinkOk').onclick = ok;
+  pop.querySelector('#ntLinkCancel').onclick = () => { ntClosePops(); ntBack(); };
+  pop.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); ok(); } if (e.key === 'Escape') { e.preventDefault(); ntClosePops(); ntBack(); } });
+  ntPlace(pop, anchorEl || notesWin.querySelector('.nb[data-cmd="link"]'));
+  (text.value ? url : text).focus();
+}
+// a small bubble under a link the caret is in: open it, change it or remove it
+function ntLinkBubble() {
+  let bub = document.getElementById('ntLinkBub');
+  const r = ntRange(), a = r && r.collapsed && ntUp(r.startContainer, 'a');
+  if (!a || !NOTES.open) { if (bub) bub.remove(); return; }
+  if (!bub) {
+    bub = document.createElement('div'); bub.id = 'ntLinkBub';
+    bub.innerHTML = '<a target="_blank" rel="noopener noreferrer"></a><button class="lp-ic" data-k="edit" title="Edit link">✎</button><button class="lp-ic" data-k="rm" title="Remove link">⨯</button>';
+    bub.addEventListener('pointerdown', e => { if (e.target.nodeName !== 'A') e.preventDefault(); });
+    bub.addEventListener('click', e => {
+      const k = e.target.dataset && e.target.dataset.k, cur = bub._a; if (!cur) return;
+      if (k === 'edit') { const rr = document.createRange(); rr.selectNodeContents(cur); const s = getSelection(); s.removeAllRanges(); s.addRange(rr); bub.remove(); ntLinkPop(); }
+      else if (k === 'rm') { cur.replaceWith(...cur.childNodes); bub.remove(); notesChanged(); }
+    });
+    document.body.appendChild(bub);
+  }
+  bub._a = a;
+  const link = bub.querySelector('a'), href = a.getAttribute('href') || '';
+  link.textContent = href; if (/^(https?:|mailto:)/i.test(href)) link.href = href; else link.removeAttribute('href');
+  const b = a.getBoundingClientRect();
+  bub.style.left = Math.max(6, Math.min(innerWidth - bub.offsetWidth - 6, b.left)) + 'px'; bub.style.top = (b.bottom + 6) + 'px';
+}
+// --- typing shortcuts like a document: "* " or "- " → bullets, "1. " → numbers, "[] " → checklist, "# " → headings ---
+function ntAutoFormat() {
+  const s = getSelection(); if (!s.isCollapsed) return false;
+  const r = s.getRangeAt(0), node = r.startContainer;
+  if (node.nodeType !== 3) return false;
+  if (ntUp(node, 'li,pre')) return false;
+  const blk = ntBlock(node) || notesDoc, pre = document.createRange();
+  pre.setStart(blk, 0);
+  const isBreak = n => n.nodeType === 1 && /^(BR|P|DIV|UL|OL|H[1-6]|BLOCKQUOTE|PRE|HR|TABLE|IMG)$/.test(n.nodeName);
+  out: for (let n = node; n && n !== blk; n = n.parentNode)
+    for (let p = n.previousSibling; p; p = p.previousSibling) if (isBreak(p)) { pre.setStartAfter(p); break out; }
+  pre.setEnd(r.startContainer, r.startOffset);
+  const t = pre.toString();
+  const rules = [[/^[*-]$/, () => { document.execCommand('insertUnorderedList'); ntTidy(); ntSplitList(false); }], [/^1[.)]$/, () => { document.execCommand('insertOrderedList'); ntTidy(); }],
+    [/^\[\s?\]$/, () => ntChecklist()], [/^#$/, () => ntSetBlock('h2')], [/^##$/, () => ntSetBlock('h3')], [/^###$/, () => ntSetBlock('h4')], [/^>$/, () => ntSetBlock('blockquote')]];
+  for (const [re, fn] of rules) if (re.test(t)) {
+    s.removeAllRanges(); s.addRange(pre); document.execCommand('delete');
+    fn(); notesChanged(); return true;
+  }
+  return false;
+}
+// --- pictures pasted or dropped in are shrunk to at most 1200 px so the project stays light ---
+function ntImage(file) {
+  return new Promise(res => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 1200 / Math.max(img.width, img.height)), c = mkCanvas(Math.max(1, Math.round(img.width * k)), Math.max(1, Math.round(img.height * k)));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      res(c.toDataURL(file.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.88));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); res(null); };
+    img.src = url;
+  });
+}
+async function ntInsertImages(files) {
+  for (const f of files) { const src = await ntImage(f); if (src) document.execCommand('insertHTML', false, `<img src="${src}" alt="">`); }
+  notesChanged();
+}
+// --- wiring ---
+notesDoc.addEventListener('focus', () => { try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) {} });
+notesDoc.addEventListener('input', e => { if (NOTES.size) ntFixFonts(NOTES.size); if (!e.isComposing) ntTidy(); notesChanged(); });
+notesDoc.addEventListener('keydown', e => {
+  e.stopPropagation();   // typing here never reaches the drawing shortcuts
+  const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
+  if (e.key === 'Escape') { e.preventDefault(); notesDoc.blur(); getSelection().removeAllRanges(); return; }
+  if (e.key === ' ' && !mod && ntAutoFormat()) { e.preventDefault(); return; }
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    const r = ntRange();
+    if (r && ntUp(r.startContainer, 'li')) { document.execCommand(e.shiftKey ? 'outdent' : 'indent'); ntTidy(); }
+    else if (!e.shiftKey) document.execCommand('insertText', false, '\t');
+    notesChanged(); return;
+  }
+  if (e.key === 'Enter' && !e.shiftKey) {   // Enter on an empty list line ends the list, like in a document
+    const r = ntRange(), li = r && ntUp(r.startContainer, 'li');
+    if (li && !li.textContent.trim() && !li.querySelector('img')) {
+      e.preventDefault();
+      if (li.parentNode && li.parentNode.closest('li')) document.execCommand('outdent');   // nested: one level back
+      else document.execCommand(li.parentNode.nodeName === 'OL' ? 'insertOrderedList' : 'insertUnorderedList');
+      ntTidy(); notesChanged(); ntUpdateBar(); return;
+    }
+    const hd = r && !li && ntUp(r.startContainer, 'h1,h2,h3,h4,h5,blockquote');
+    if (hd && hd.nodeName === 'BLOCKQUOTE' && !hd.textContent.trim()) { e.preventDefault(); ntSetBlock('p'); return; }
+    if (hd && hd.nodeName !== 'BLOCKQUOTE') setTimeout(() => {   // after a heading the next line is normal text, like in a document
+      const r2 = ntRange(), h2 = r2 && ntUp(r2.startContainer, 'h1,h2,h3,h4,h5');
+      if (h2 && h2 !== hd && !h2.textContent.trim()) { document.execCommand('formatBlock', false, '<p>'); ntUpdateBar(); }
+    });
+    if (li && li.hasAttribute('data-checked')) setTimeout(() => { const r2 = ntRange(), l2 = r2 && ntUp(r2.startContainer, 'li'); if (l2 && l2 !== li) l2.removeAttribute('data-checked'); });
+  }
+  if (!mod) return;
+  const sh = e.shiftKey, alt = e.altKey;
+  let act = null;
+  if (k === 'k' && !sh) act = () => ntLinkPop();
+  else if (sh && (e.code === 'Digit7')) act = () => ntExec('insertOrderedList');
+  else if (sh && (e.code === 'Digit8')) act = () => ntExec('insertUnorderedList');
+  else if (sh && (e.code === 'Digit9')) act = () => ntChecklist();
+  else if (sh && k === 'x') act = () => ntExec('strikeThrough');
+  else if (sh && k === 'l') act = () => ntExec('justifyLeft');
+  else if (sh && k === 'e') act = () => ntExec('justifyCenter');
+  else if (sh && k === 'r') act = () => ntExec('justifyRight');
+  else if (sh && k === 'j') act = () => ntExec('justifyFull');
+  else if (sh && (e.code === 'Period' || e.code === 'Comma')) act = () => ntSetSize(ntCurSize() + (e.code === 'Period' ? 1 : -1));
+  else if (alt && /^Digit[0-5]$/.test(e.code)) act = () => ntSetBlock(['p', 'h2', 'h3', 'h4', 'h1', 'h5'][+e.code.slice(5)]);
+  else if (e.code === 'Backslash') act = () => ntExec('removeFormat');
+  else if (e.code === 'BracketRight' && !sh) act = () => ntExec('indent');
+  else if (e.code === 'BracketLeft' && !sh) act = () => ntExec('outdent');
+  else if (k === 's' && !sh) act = () => { notesFlush(); saveProject(); };
+  if (act) { e.preventDefault(); act(); }
+});
+notesDoc.addEventListener('paste', e => {
+  e.stopPropagation();
+  const dt = e.clipboardData; if (!dt) return;
+  const files = [...dt.files].filter(f => /^image\//.test(f.type));
+  e.preventDefault();
+  if (files.length) return ntInsertImages(files);
+  const html = dt.getData('text/html'), text = dt.getData('text/plain');
+  if (html) document.execCommand('insertHTML', false, notesClean(html.replace(/<!--(Start|End)Fragment-->/g, '')));
+  else if (text) document.execCommand('insertText', false, text);
+  notesChanged();
+});
+for (const ev of ['copy', 'cut']) notesDoc.addEventListener(ev, e => e.stopPropagation());
+notesDoc.addEventListener('drop', e => {
+  e.stopPropagation();
+  const files = [...(e.dataTransfer && e.dataTransfer.files || [])].filter(f => /^image\//.test(f.type));
+  if (!files.length) { const html = e.dataTransfer && e.dataTransfer.getData('text/html'); if (html) { e.preventDefault(); const p = document.caretRangeFromPoint && document.caretRangeFromPoint(e.clientX, e.clientY); if (p) { const s = getSelection(); s.removeAllRanges(); s.addRange(p); } document.execCommand('insertHTML', false, notesClean(html)); notesChanged(); } return; }
+  e.preventDefault();
+  const p = document.caretRangeFromPoint && document.caretRangeFromPoint(e.clientX, e.clientY);
+  if (p) { const s = getSelection(); s.removeAllRanges(); s.addRange(p); }
+  ntInsertImages(files);
+});
+notesWin.addEventListener('dragover', e => e.stopPropagation());
+// ticking a checklist item; ⌘/Ctrl-click opens a link
+notesDoc.addEventListener('pointerdown', e => {
+  const li = e.target.closest && e.target.closest('ul.checklist > li');
+  if (li && e.clientX - li.getBoundingClientRect().left < 22) {
+    e.preventDefault();
+    if (li.hasAttribute('data-checked')) li.removeAttribute('data-checked'); else li.setAttribute('data-checked', '');
+    notesChanged(); return;
+  }
+  const a = e.target.closest && e.target.closest('a[href]');
+  if (a && (e.metaKey || e.ctrlKey) && /^(https?:|mailto:)/i.test(a.getAttribute('href'))) { e.preventDefault(); window.open(a.href, '_blank', 'noopener'); }
+});
+notesDoc.addEventListener('click', e => { if (e.target.closest && e.target.closest('a')) e.preventDefault(); });
+document.addEventListener('selectionchange', () => { if (NOTES.open && ntRange()) { ntSave(); ntUpdateBar(); } else { const b = document.getElementById('ntLinkBub'); if (b && !b.matches(':hover')) b.remove(); } });
+$('#notesPage').addEventListener('scroll', () => { const b = document.getElementById('ntLinkBub'); if (b) b.remove(); });
+$('#notesPage').addEventListener('pointerdown', e => { if (e.target.id === 'notesPage') { e.preventDefault(); notesDoc.focus(); notesCaretEnd(); } });
+// toolbar: buttons keep the caret where it was in the notes
+$('#notesBar').addEventListener('pointerdown', e => { if (e.target.closest('.nb')) e.preventDefault(); });
+$('#notesBar').addEventListener('click', e => {
+  const b = e.target.closest('.nb'); if (!b) return;
+  const c = b.dataset.cmd;
+  if (c === 'color') return ntPalette(b, 'color');
+  if (c === 'hilite') return ntPalette(b, 'hl');
+  ntClosePops();
+  if (c === 'link') return ntLinkPop(b);
+  if (c === 'checklist') return ntChecklist();
+  if (c === 'sizeUp' || c === 'sizeDown') return ntSetSize(ntCurSize() + (c === 'sizeUp' ? 1 : -1));
+  if (c === 'hr') return ntExec('insertHorizontalRule');
+  ntExec(c);
+});
+$('#notesBar').addEventListener('keydown', e => e.stopPropagation());
+$('#ntStyle').addEventListener('pointerdown', () => ntSave());
+$('#ntStyle').addEventListener('change', e => ntSetBlock(e.target.value));
+$('#ntFont').addEventListener('pointerdown', () => ntSave());
+$('#ntFont').addEventListener('change', e => { if (e.target.value === 'Switzer') loadFont('Switzer', 400); ntExec('fontName', e.target.value); });
+$('#ntSize').addEventListener('pointerdown', () => ntSave());
+$('#ntSize').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ntSetSize(+e.target.value); } });
+$('#ntSize').addEventListener('change', e => ntSetSize(+e.target.value));
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#ntPal, #ntLinkPop, #notesBar')) ntClosePops(); }, true);
+$('#ntClose').onclick = () => setNotes(false);
+$('#bNotes').onclick = () => setNotes(!NOTES.open, true);
+// download or copy the notes
+$('#ntMenu').onclick = () => {
+  notesFlush();
+  const html = notesHTML(), name = docName() + ' notes';
+  const page = `<!doctype html><html><head><meta charset="utf-8"><title>${name.replace(/[<&]/g, '')}</title><style>body{font:15px/1.5 Arial,sans-serif;max-width:760px;margin:40px auto;padding:0 24px;color:#202124}ul.checklist{list-style:none;padding-left:4px}ul.checklist>li::before{content:"☐ "}ul.checklist>li[data-checked]::before{content:"☑ "}ul.checklist>li[data-checked]{text-decoration:line-through;color:#80868b}blockquote{border-left:3px solid #dadce0;margin-left:2px;padding-left:14px;color:#5f6368}pre{background:#f1f3f4;padding:10px 12px;border-radius:6px}img{max-width:100%}</style></head><body>${html}</body></html>`;
+  const menu = [
+    ['Download as web page (.html)', () => download(new Blob([page], { type: 'text/html' }), name + '.html')],
+    ['Download as Word (.doc)', () => download(new Blob(['﻿' + page], { type: 'application/msword' }), name + '.doc')],
+    ['Download as plain text (.txt)', () => download(new Blob([notesDoc.innerText], { type: 'text/plain' }), name + '.txt')],
+    ['Copy all text', () => { navigator.clipboard && navigator.clipboard.writeText(notesDoc.innerText).then(() => toast('Notes copied')).catch(() => toast('Could not copy')); }],
+  ];
+  ntClosePops();
+  const pop = document.createElement('div'); pop.id = 'ntPal'; pop._kind = 'menu'; pop.style.cssText = 'display:flex;flex-direction:column;gap:2px;grid-template-columns:none;padding:5px';
+  for (const [t, fn] of menu) { const b = document.createElement('button'); b.className = 'wide'; b.style.cssText = 'justify-content:flex-start;padding:0 10px;height:28px'; b.textContent = t; b.onclick = () => { ntClosePops(); fn(); }; pop.append(b); }
+  ntPlace(pop, $('#ntMenu'));
+  pop.style.left = Math.max(6, $('#ntMenu').getBoundingClientRect().right - pop.offsetWidth) + 'px';
+};
+// resize from the left edge
+$('#notesRz').addEventListener('pointerdown', e => {
+  e.preventDefault(); const rz = e.currentTarget; rz.setPointerCapture(e.pointerId); rz.classList.add('on');
+  const x0 = e.clientX, w0 = NOTES.w;
+  rz.onpointermove = ev => setNotesW(w0 + x0 - ev.clientX);
+  rz.onpointerup = () => { rz.onpointermove = rz.onpointerup = null; rz.classList.remove('on'); setNotes(NOTES.open); };
+});
+$('#notesRz').addEventListener('dblclick', () => { setNotesW(400); setNotes(NOTES.open); });
+window.addEventListener('resize', () => { const b = document.getElementById('ntLinkBub'); if (b) b.remove(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') notesFlush(); });
+window.addEventListener('beforeunload', () => notesFlush());
+var NT_READY = true;
+
 let loaded = false;
 try {
   const saved = localStorage.getItem(docKey(DOCS.cur));
@@ -9533,6 +10167,7 @@ syncCounters();
 commit.animReady = true;
 history = [snapshot()]; hIndex = 0;
 curDoc().history = history; curDoc().hIndex = 0;
+{ let sv = {}; try { sv = JSON.parse(localStorage.getItem('vectra-notes') || '{}') || {}; } catch (e) {} setNotesW(+sv.w || 400); if (sv.open) setNotes(true); else notesFromDoc(); }
 renderTabs();
 // A copy of Vectra with artwork built in (<script id="embeddedDoc">) opens that artwork in its own tab the first time
 // only. After that the tab autosaves like any other, so your changes are what you see next time – and whatever was
@@ -10616,7 +11251,8 @@ window.addEventListener('resize', () => { if (cgS.open) { cgRenderView(); cgRend
 // keys on the Color page never reach the drawing
 window.addEventListener('keydown', e => {
   if (!cgS.open) return;
-  const t = e.target, typing = t.closest && t.closest('input[type=number], input[type=text], #cgRename');
+  if (e.target.closest && e.target.closest('#notesWin')) return;
+  const t = e.target, typing = t.closest && t.closest('input[type=number], input[type=text], #cgRename, [contenteditable]');
   const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
   e.stopPropagation();
   if (typing && !(mod && k === 'z')) return;
