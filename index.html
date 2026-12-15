@@ -1570,10 +1570,24 @@ const ACC = '#4f7cff';
 const STORE_KEY = 'vectra-doc-v1';
 
 const bgLayer = project.activeLayer; bgLayer.name = 'bg';
-const artboard = new Path.Rectangle({
-  rectangle: [0, 0, ART_W, ART_H], fillColor: 'white',
-  shadowColor: new paper.Color(0, 0, 0, 0.35), shadowBlur: 22, shadowOffset: new Point(0, 5)
-});
+const artboard = new Path.Rectangle({ rectangle: [0, 0, ART_W, ART_H], fillColor: 'white' });
+// The white page and its soft shadow are painted by hand: only the part on screen, with a shadow the same size on
+// screen at every zoom. (Drawn as a normal shape, the shadow's blur grew with the zoom – thousands of pixels wide
+// when zoomed far in, recomputed every frame, which made everything crawl.)
+let sceneDraw = false;   // true while a picture of the document is made (export, effects): the page is painted whole there
+artboard.draw = function (ctx, param) {
+  if (sceneDraw || (typeof capture !== 'undefined' && capture)) return paper.Item.prototype.draw.call(this, ctx, param);
+  if (!this._visible) return;
+  const pr = (param && param.pixelRatio) || window.devicePixelRatio || 1, z = view.zoom;
+  const r = this.bounds.intersect(view.bounds.expand(60 / z));
+  if (!(r.width > 0 && r.height > 0)) return;
+  ctx.save();
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 22 * pr; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 5 * pr;
+  ctx.fillStyle = (this.fillColor && this.fillColor.toCSS) ? this.fillColor.toCSS() : '#fff';
+  ctx.fillRect(r.x, r.y, r.width, r.height);
+  ctx.restore();
+};
 const gridLayer = new Layer({ name: 'grid' }); // grid lines (on top of or behind the artwork), never exported
 const artLayer = new Layer({ name: 'art' });
 artLayer.selectedColor = ACC;
@@ -2071,7 +2085,8 @@ function drawOverlay() {
   const vk = view.zoom + ',' + view.center.x + ',' + view.center.y + ',' + view.viewSize.width + ',' + view.viewSize.height;
   if ((drag && drag.type !== 'pan') || vk !== drawOverlay.vk) {
     const zoomChanged = !drawOverlay.vk || drawOverlay.vk.split(',')[0] !== String(view.zoom);
-    drawOverlay.vk = vk; scheduleFx();
+    drawOverlay.vk = vk;
+    if (drag && drag.type !== 'pan') scheduleFx(); else scheduleFxView();
     if (zoomChanged && typeof drawGrid === 'function') drawGrid();
   }
 }
@@ -5417,7 +5432,26 @@ const newId = () => Math.random().toString(36).slice(2, 9);
 const ensureUid = it => it.data.uid || (it.data.uid = newId());
 let capture = null, captureRoot = null, fxQueued = false;
 const fxPool = [];
-function scheduleFx() { if (fxQueued) return; fxQueued = true; requestAnimationFrame(() => { fxQueued = false; renderFx(); }); }
+function scheduleFx(quick) {
+  clearTimeout(FXV.settle);
+  if (!quick) FXV.quick = false;
+  if (fxQueued) return;
+  fxQueued = true; if (quick) FXV.quick = true;
+  requestAnimationFrame(() => { fxQueued = false; const q = FXV.quick; FXV.quick = false; renderFx(q); });
+}
+// Only the view moved (pan / zoom): effects already drawn stay in place and simply stretch with the zoom. They are drawn
+// again once the view has been still for a moment (sharp at the new zoom), and sooner only where a pan uncovers
+// an area that was never drawn – instead of redrawing every effect on every frame of a zoom, which stuttered.
+const FXV = { rect: null, s: 0, at: 0, settle: 0, quick: false };
+function scheduleFxView() {
+  clearTimeout(FXV.settle);
+  if (!FXV.rect) return scheduleFx();
+  const want = Math.min(3, view.zoom * (window.devicePixelRatio || 1));
+  const covered = FXV.rect.contains(view.bounds), sharp = Math.abs(FXV.s - want) < 1e-6;
+  if (covered && sharp) return;
+  if (!covered && performance.now() - FXV.at > 120) scheduleFx(true);   // fill the new area quickly (less sharp) while moving
+  FXV.settle = setTimeout(() => scheduleFx(), 170);                       // sharp once the view stops
+}
 
 // All paper drawing goes through this hook. Items with effects paint their processed pixels instead of vectors;
 // distorters are never painted. While capturing offscreen, `capture` decides which items are painted.
@@ -5593,9 +5627,9 @@ function drawScene(R, s, filter) {
   ctx.save();
   m.applyToContext(ctx);
   const param = new paper.Base({ offset: new Point(0, 0), pixelRatio: 1, viewMatrix: m, matrices: [new paper.Matrix()], updateMatrix: true });
-  capture = filter;
+  capture = filter; sceneDraw = true;
   try { bgLayer.draw(ctx, param); artLayer.draw(ctx, param); }
-  finally { capture = null; ctx.restore(); }
+  finally { capture = null; sceneDraw = false; ctx.restore(); }
   return c;
 }
 
@@ -6218,8 +6252,10 @@ function computeEffects(s, clip, maxPx) {
   return areas;
 }
 function repaint() { try { project._changed(1); } catch (e) {} if (view.requestUpdate) view.requestUpdate(); }
-function renderFx() {
-  const areas = computeEffects(Math.min(3, view.zoom * (window.devicePixelRatio || 1)), view.bounds.expand(60 / view.zoom), drag ? 1.2e6 : 4e6);
+function renderFx(quick) {
+  const fs = Math.min(3, view.zoom * (window.devicePixelRatio || 1)), clip = view.bounds.expand((quick ? 200 : 60) / view.zoom);
+  FXV.rect = clip; FXV.s = quick ? -1 : fs; FXV.at = performance.now();
+  const areas = computeEffects(quick ? Math.min(fs, 1) : fs, clip, quick ? 6e5 : drag ? 1.2e6 : 4e6);
   fxLayer.removeChildren();
   areas.forEach((a, i) => {
     const r = fxPool[i] || (fxPool[i] = new paper.Raster({ insert: false }));
