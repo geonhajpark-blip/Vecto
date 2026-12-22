@@ -9120,9 +9120,34 @@ function updateTextPanel() {
 }
 // ---- font picker with live preview: hover, scroll or arrow through the list to see it on the text ----
 const fontLabel = v => (FONTS.find(f => f[1] === v) || [String(v).replace(/"/g, '').split(',')[0]])[0];
-let fontPreview = null; // { gs, orig, lastX, lastY }
+let fontPreview = null; // { gs, orig, lastX, lastY, part }
+// while typing with part of the text highlighted, the preview shows the font on just that part:
+// each preview starts again from the editor as it was when the list opened
+const nodePath = (root, n) => { const p = []; for (; n && n !== root; n = n.parentNode) p.unshift([...n.parentNode.childNodes].indexOf(n)); return p; };
+const atPath = (root, p) => p.reduce((n, i) => n && n.childNodes[i], root);
+function partSnapshot() {
+  if (!textEdit) return null;
+  const { el, G } = textEdit, r = textEdit.range;
+  if (!r || r.collapsed || !el.contains(r.commonAncestorContainer)) return null;
+  return { html: el.innerHTML, base: { ...el._base }, runs: G.data.rich.runs.map(x => ({ ...x })), sp: nodePath(el, r.startContainer), so: r.startOffset, ep: nodePath(el, r.endContainer), eo: r.endOffset };
+}
+function partRestore(part) {
+  if (!textEdit || !part) return false;
+  const { el, G } = textEdit;
+  el.innerHTML = part.html; el._base = { ...part.base }; G.data.rich.runs = part.runs.map(x => ({ ...x }));
+  const a = atPath(el, part.sp), b = atPath(el, part.ep);
+  if (!a || !b) return false;
+  const r = document.createRange();
+  try { r.setStart(a, part.so); r.setEnd(b, part.eo); } catch (e) { return false; }
+  textEdit.range = r.cloneRange();
+  const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  return true;
+}
 function previewFont(v) {
   if (!fontPreview) return;
+  if (fontPreview.part) {
+    if (partRestore(fontPreview.part)) { if (v) applyEditorStyle({ font: v }); else syncFromEditor(); }
+  }
   fontPreview.gs.forEach((G, i) => {
     G.data.rich.runs = fontPreview.orig[i].map(r => v ? { ...r, font: v } : { ...r });
     layoutRich(G);
@@ -9135,7 +9160,7 @@ function openFontPop() {
   const pop = $('#fontPop'), current = currentTextStyle().font;
   // live preview on whole text objects (while editing, the choice applies to the highlighted part instead)
   const gs = textEdit ? (textEdit.range && !textEdit.range.collapsed ? [] : [textEdit.G]) : selTexts().map(toRich);
-  fontPreview = { gs, orig: gs.map(G => G.data.rich.runs.map(r => ({ ...r }))), lastX: 0, lastY: 0 };
+  fontPreview = { gs, orig: gs.map(G => G.data.rich.runs.map(r => ({ ...r }))), lastX: 0, lastY: 0, part: gs.length ? null : partSnapshot() };
   pop.innerHTML = '';
   for (const [n, v] of FONTS) {
     const b = document.createElement('button');
@@ -9165,6 +9190,7 @@ function closeFontPop(choice) {
   overPanel = false;
   if (!fp) return;
   fp.gs.forEach((G, i) => { G.data.rich.runs = fp.orig[i]; layoutRich(G); });  // back to where we started
+  if (fp.part && partRestore(fp.part) && !choice) syncFromEditor();
   if (choice) { loadFont(choice); applyTextStyle({ font: choice }); }
   else { repaint(); scheduleFx(); drawOverlay(); updateTextPanel(); }
 }
@@ -9179,11 +9205,25 @@ $('#fontPop').addEventListener('keydown', e => {
     e.preventDefault();
     const n = items[Math.max(0, Math.min(items.length - 1, (i < 0 ? 0 : i) + (e.key === 'ArrowDown' ? 1 : -1)))];
     n.focus(); n.scrollIntoView({ block: 'nearest' });
+    if (n.dataset.v) previewFont(n.dataset.v);   // arrowing through the list previews too
   } else if (e.key === 'Enter') { e.preventDefault(); if (i >= 0) closeFontPop(items[i].dataset.v); }
   else if (e.key === 'Escape') { e.preventDefault(); closeFontPop(null); }
 });
 document.addEventListener('pointerdown', e => {
   if (fontPreview && !e.target.closest('#fontPop, #txtFont')) closeFontPop(null);
+}, true);
+// while the font list is open it gets the keys first, even when the cursor is in the text: Esc puts the font back,
+// ↑ ↓ step through the list (previewing), Enter keeps the one shown
+window.addEventListener('keydown', e => {
+  if (!fontPreview || $('#fontPop').hidden || e.target.closest('#fontPop')) return;
+  const items = [...document.querySelectorAll('#fontPop .font-item')].filter(b => b.dataset.v);
+  const hot = items.findIndex(b => b.classList.contains('hot')), cur = hot >= 0 ? hot : items.findIndex(b => b.classList.contains('on'));
+  if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeFontPop(null); }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault(); e.stopImmediatePropagation();
+    const n = items[Math.max(0, Math.min(items.length - 1, (cur < 0 ? -1 : cur) + (e.key === 'ArrowDown' ? 1 : -1)))];
+    n.scrollIntoView({ block: 'nearest' }); previewFont(n.dataset.v);
+  } else if (e.key === 'Enter' && hot >= 0) { e.preventDefault(); e.stopImmediatePropagation(); closeFontPop(items[hot].dataset.v); }
 }, true);
 // buttons and swatches keep the editor's highlight: don't let them take focus
 document.addEventListener('mousedown', e => {
