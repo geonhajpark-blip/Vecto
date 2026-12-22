@@ -8528,21 +8528,50 @@ function applyCase(t, mode) {
 const frameOf = G => (isRich(G) && G.children.find(c => c.data && c.data.frame)) || null;
 const isBoxText = G => !!frameOf(G);
 const measureTrim = (s, R) => { const w = textW(s.text.replace(/\s+$/, ''), s, R); measureReset(); return w; };
-// while a box text is being typed in, the invisible editor decides where lines wrap, so the drawn words always sit under it
+// while a box text is being typed in, the invisible editor decides where lines wrap, so the drawn words always sit under it.
+// For each word: how far along the line its first and its last letter are (measured along the text, so it works when the
+// box is turned). A word starts a new line when it begins back before the end of the word before it – not when it just
+// sits a little lower, which a smaller size or another font does on the same line.
 function editorWordTops(G) {
   if (!textEdit || textEdit.G !== G || !textEdit.el.isConnected) return null;
-  const tops = [], w = document.createTreeWalker(textEdit.el, NodeFilter.SHOW_TEXT), q = document.createRange();
+  const rot = (textEdit.rot || 0) * Math.PI / 180, cs = Math.cos(rot), sn = Math.sin(rot);
+  const along = r => (r.left + r.width / 2) * cs + (r.top + r.height / 2) * sn, down = r => -(r.left + r.width / 2) * sn + (r.top + r.height / 2) * cs;
+  const z = view.zoom;
+  const out = [], w = document.createTreeWalker(textEdit.el, NodeFilter.SHOW_TEXT), q = document.createRange();
   let n;
   while ((n = w.nextNode())) {
     let i = 0;
     for (const part of n.data.split(/(\s+)/)) {
-      if (part && part.trim()) { q.setStart(n, i); q.setEnd(n, i + 1); const r = q.getClientRects()[0]; tops.push(r ? r.top : NaN); }
+      if (part && part.trim()) {
+        q.setStart(n, i); q.setEnd(n, i + 1); const a = q.getClientRects()[0];
+        q.setStart(n, i + part.length - 1); q.setEnd(n, i + part.length); const b = q.getClientRects()[0];
+        // (the letter's height in the editor, unturned: font size × zoom)
+        const h = (parseFloat(getComputedStyle(n.parentElement).fontSize) || 16) * z;
+        out.push(a && b ? { first: along(a), last: along(b), down: down(a), h } : NaN);
+      }
       i += part.length;
     }
   }
-  return tops;
+  return out;
 }
+// how far a text box is turned (its frame is a rectangle: bottom-left, top-left, top-right, bottom-right)
+function frameRot(frame) {
+  const sg = frame && frame.segments; if (!sg || sg.length !== 4) return 0;
+  const a = sg[2].point.subtract(sg[1].point).angle;
+  return Math.abs(a) < 0.01 ? 0 : a;
+}
+// a turned box is laid out straight, then turned back
 function layoutBoxText(G, frame) {
+  const rot = frameRot(frame);
+  if (!rot) return layoutBoxFlat(G, frame);
+  const c = frame.bounds.center;
+  G.rotate(-rot, c);
+  // the frame is now straight: snap away the rounding so it stays a plain rectangle
+  frame.bounds = frame.bounds.clone();
+  layoutBoxFlat(G, frame);
+  G.rotate(rot, c);
+}
+function layoutBoxFlat(G, frame) {
   const R = G.data.rich, pad = R.pad !== undefined ? R.pad : 0;
   bakeTextScale(G);
   let box = frame.bounds;
@@ -8552,7 +8581,7 @@ function layoutBoxText(G, frame) {
   const lines = [[]];
   let lineW = 0;
   let tops = editorWordTops(G), wi = 0;
-  if (tops) { const count = R.runs.reduce((a, r) => a + r.text.split(/(\s+)/).filter(x => x && x.trim()).length, 0); if (count !== tops.length || tops.some(isNaN)) tops = null; }
+  if (tops) { const count = R.runs.reduce((a, r) => a + r.text.split(/(\s+)/).filter(x => x && x.trim()).length, 0); if (count !== tops.length || tops.some(t => typeof t !== 'object')) tops = null; }
   for (const r of R.runs) r.text.split('\n').forEach((chunk, ci) => {
     if (ci) { lines.push([]); lineW = 0; }
     for (const part of chunk.split(/(\s+)/)) {
@@ -8560,7 +8589,7 @@ function layoutBoxText(G, frame) {
       const w = measure(part, r), isSpace = /^\s+$/.test(part);
       let line = lines[lines.length - 1];
       const k = isSpace ? -1 : wi++;
-      const wrap = tops ? (k > 0 && line.length && tops[k] > tops[k - 1] + 2) : lineW + w > maxW;
+      const wrap = tops ? (k > 0 && line.length && (tops[k].first < tops[k - 1].last - 0.5 || tops[k].down - tops[k - 1].down > 0.45 * Math.max(tops[k].h, tops[k - 1].h) * Math.min(1, lineH(R)) + 0.35 * Math.abs(tops[k].h - tops[k - 1].h))) : lineW + w > maxW;
       if (!isSpace && line.length && wrap) {            // wrap; drop the spaces left at the line end
         while (line.length && /^\s+$/.test(line[line.length - 1].text)) { lineW -= line[line.length - 1].w; line.pop(); }
         lines.push([]); line = lines[lines.length - 1]; lineW = 0;
@@ -8780,22 +8809,30 @@ function placeEditor() {
   if (!textEdit) return;
   const { G, el } = textEdit, z = view.zoom;
   el.style.caretColor = (el._base && el._base.color) || '#111';   // the cursor is the colour of the text, like in a document
-  el.style.transform = `scale(${z * stretchX(G.data.rich)}, ${z})`;   // laid out at the real text size (so letters land exactly where the canvas draws them), then zoomed
   const fr = frameOf(G), texts = G.children.filter(c => c instanceof paper.PointText), R = G.data.rich, LHe = lineH(R);
+  // turned text: work out where the text starts as if it were straight, then turn the editor the same way,
+  // so the highlight and the cursor sit right on the letters
+  const rot = fr ? frameRot(fr) : (texts.length ? texts[0].rotation || 0 : 0);
+  const piv = fr ? fr.bounds.center : texts.length ? texts[0].point : G.bounds.center;
+  const flat = q => rot ? q.rotate(-rot, piv) : q;
+  textEdit.rot = rot;
+  el.style.transform = `${rot ? `rotate(${rot}deg) ` : ''}scale(${z * stretchX(G.data.rich)}, ${z})`;   // laid out at the real text size (so letters land exactly where the canvas draws them), then zoomed
   el.style.lineHeight = LHe; el.style.letterSpacing = ((R.ls || 0) / 100) + 'em'; el.style.wordSpacing = ((R.ws || 0) / 100) + 'em';
   // the top of the first line of text (box text may sit in the middle or at the bottom of its box)
   const firstTop = () => {
-    const y0 = Math.min(...texts.map(t => t.point.y)), first = texts.filter(t => Math.abs(t.point.y - y0) < 0.01);
+    const y0 = Math.min(...texts.map(t => flat(t.point).y)), first = texts.filter(t => Math.abs(flat(t.point).y - y0) < 0.01);
     const big = first.reduce((a, t) => (t.fontSize > a.fontSize ? t : a), first[0]);
     return y0 - domBaseline(runOfPointText(big), LHe);
   };
   let tl;
   if (fr) {
     const pad = G.data.rich.pad !== undefined ? G.data.rich.pad : 0;
-    tl = new Point(fr.bounds.left + pad, texts.length && texts.some(t => t.content.trim()) ? firstTop() : fr.bounds.top + pad);
-    el.style.width = Math.max(4, fr.bounds.width - pad * 2) / stretchX(G.data.rich) + 'px';
-  } else if (texts.length) tl = new Point(Math.min(...texts.map(t => t.point.x)), firstTop());
+    const fp = fr.segments.map(sg => flat(sg.point)), fb = new Rectangle(new Point(Math.min(...fp.map(q => q.x)), Math.min(...fp.map(q => q.y))), new Point(Math.max(...fp.map(q => q.x)), Math.max(...fp.map(q => q.y))));
+    tl = new Point(fb.left + pad, texts.length && texts.some(t => t.content.trim()) ? firstTop() : fb.top + pad);
+    el.style.width = Math.max(4, fb.width - pad * 2) / stretchX(G.data.rich) + 'px';
+  } else if (texts.length) tl = new Point(Math.min(...texts.map(t => flat(t.point).x)), firstTop());
   else tl = G.bounds.topLeft;
+  if (rot) tl = tl.rotate(rot, piv);
   const p = view.projectToView(tl);
   el.style.left = p.x + 'px'; el.style.top = p.y + 'px';
   el.style.textAlign = G.data.rich.align || 'left';
