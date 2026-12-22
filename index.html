@@ -1149,6 +1149,7 @@
           <label class="chk" title="Gradient tool drags lock to 0°, 90°, 180° and 270° (type any angle in ∠)"><input type="checkbox" id="gradSnap" checked>90°</label><button class="btn mini" id="gradRev" title="Reverse the gradient">⇄</button><button class="btn mini" id="gradDel" title="Remove the selected stop (or drag it down off the bar)">✕</button></div>
       </div>
       <div class="row"><label class="lbl">Stroke</label><input type="color" id="strokeColor"><input type="text" class="hex" id="strokeHex" maxlength="7"><label class="field w sw-w" title="Stroke weight in px (drag the W, or type)"><span>W</span><input type="number" id="strokeWidth" min="0" step="0.5"></label><label class="none-tg" title="No stroke"><input type="checkbox" id="strokeNone">∅</label></div>
+      <div class="row" id="strokeShapeRow" hidden><label class="lbl" title="Turn the line into a filled shape">Line</label><button class="btn mini" id="strokeShape" style="flex:1;justify-content:center" title="Turn the line (with its Width-tool shape, caps and corners) into a filled shape you can add effects to, use with Pathfinder, recolour or edit point by point (⇧⌘O)">→ Shape</button></div>
       <div hidden><input type="range" id="strokeWidthR" min="0" max="40" step="0.5"><span id="strokeWidthV"></span></div>
       <div class="row op-row"><label class="lbl" title="How see-through the object is">Opacity</label><input type="range" id="opacity" min="0" max="100" title="Opacity"><span id="opacityVal" class="val">100%</span><select id="objBlend" title="Blend: how this object mixes with what is under it"><option value="normal">Normal</option><option value="multiply">Multiply</option><option value="screen">Screen</option><option value="overlay">Overlay</option><option value="soft-light">Soft light</option><option value="hard-light">Hard light</option><option value="darken">Darken</option><option value="lighten">Lighten</option><option value="color-dodge">Color dodge</option><option value="color-burn">Color burn</option><option value="difference">Difference</option><option value="exclusion">Exclusion</option><option value="hue">Hue</option><option value="saturation">Saturation</option><option value="color">Color</option><option value="luminosity">Luminosity</option></select></div>
       <div class="row" id="blendAmtRow" hidden><label class="lbl" title="How strongly the blend mode applies (0% = Normal)">Amount</label><input type="range" id="blendAmt" min="0" max="100"><span id="blendAmtV" class="val">100%</span></div>
@@ -2819,7 +2820,7 @@ const HINTS = {
   star: 'Drag to draw · set points & inner radius in Shape Options',
   hand: 'Drag to pan · ⌘/Ctrl + scroll to zoom',
   mirror: 'Drag to draw the mirror line · it clicks onto straight up/down/across · Shift = 45° steps',
-  width: 'Drag a line away from itself to make it thicker there, towards itself to thin it · Shift-click the line to add a point as wide as the last one · Drag a ○ side handle to change just that side (Shift: both) · Drag the ◆ to slide it along · Double-click it or press Delete to remove · Hold W to use this from any tool',
+  width: 'Drag a line away from itself to make it thicker there, towards itself to thin it · Shift-drag from a point’s ◆ (or Shift-click the line) to add a point as wide as the last one, joined to it so the stretch between stays smooth · Drag a ○ side handle to change just that side (Shift: both) · Drag the ◆ to slide it along · Double-click it or press Delete to remove · Hold W to use this from any tool',
   bucket: 'Click inside an area closed off by lines to fill it with the fill colour · lines just need to meet or cross (small gaps are bridged) · the fill goes behind the lines',
   builder: 'Click a piece to keep it (click again to drop) · Drag across pieces to merge them into one · Alt-drag to drop · Enter applies, Esc cancels',
 };
@@ -4932,6 +4933,7 @@ function refreshPanels() {
   if (key !== lastSelKey) { lastSelKey = key; if (selection.length) { fxTargetMode = 'object'; openEffect = null; } }
   if (selection.length) { const L = layerOf(selection[selection.length - 1]); if (L) activeLyr = L; }
   updateProps(); updateLayers(); updateButtons(); updateFxPanel(); updateImgPanel(); updateTextPanel();
+  $('#strokeShapeRow').hidden = !strokeTargets(selection).length;
   if (commit.animReady) { updateMaskPanel(); updateSectionVisibility(); }
   P.scrollTop = sc;
 }
@@ -5010,6 +5012,7 @@ $('#fillColor').addEventListener('change', e => !suppress && setFill(e.target.va
 $('#strokeColor').addEventListener('input', e => !suppress && setStroke(e.target.value, true));
 $('#strokeColor').addEventListener('change', e => !suppress && setStroke(e.target.value, false));
 const validHex = v => { v = v.trim(); if (!v.startsWith('#')) v = '#' + v; return /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v) ? new paper.Color(v).toCSS(true) : null; };
+$('#strokeShape').addEventListener('click', () => strokeShapeCmd());
 $('#fillHex').addEventListener('change', e => { const h = validHex(e.target.value); h ? setFill(h) : syncColorInputs(); });
 $('#strokeHex').addEventListener('change', e => { const h = validHex(e.target.value); h ? setStroke(h) : syncColorInputs(); });
 $('#fillNone').addEventListener('change', e => {
@@ -5414,6 +5417,7 @@ window.addEventListener('keydown', e => {
     else if (k === 'g') { e.preventDefault(); e.shiftKey ? ungroup() : group(); }
     else if (k === 'a') { e.preventDefault(); selectAll(); }
     else if (k === 's') { e.preventDefault(); saveProject(); }
+    else if (k === 'o' && e.shiftKey) { e.preventDefault(); strokeShapeCmd(); }
     else if (k === 'o') { e.preventDefault(); $('#projInput').click(); }
     else if (e.code === 'BracketRight') { e.preventDefault(); arrange(e.shiftKey ? 'front' : 'forward'); }
     else if (e.code === 'BracketLeft') { e.preventDefault(); arrange(e.shiftKey ? 'back' : 'backward'); }
@@ -5605,14 +5609,32 @@ const vwBump = x => x >= 1 ? 0 : 0.5 * (1 + Math.cos(Math.PI * x));
 // how much wider than W the stroke is at s on one side (side 1: left of the line, -1: right; skip: leave one point out).
 // Each point scales the width around it; multiplied, so a pinch next to a swell never goes below nothing.
 const vwK = (q, side) => side > 0 ? (q.kl !== undefined ? q.kl : q.k) : (q.kr !== undefined ? q.kr : q.k);
+// Joined points (q.j: joined to the point before it along the line, made by Shift-dragging) act as one stretch: between
+// them the width eases smoothly from one to the next instead of dipping back down; outside they taper off as usual.
+function vwChains(it) {
+  const list = it.data.vw.map((q, i) => ({ q, i })).sort((a, b) => a.q.s - b.q.s), out = [];
+  for (const e of list) { if (e.q.j && out.length) out[out.length - 1].push(e); else out.push([e]); }
+  return out;
+}
 function vwProfile(it, s, skip, side = 1) {
   const closed = it instanceof Path && it.closed;
   let f = 1;
-  it.data.vw.forEach((q, i) => {
-    if (i === skip) return;
+  for (const ch of vwChains(it)) {
+    if (ch.some(e => e.i === skip)) continue;   // leaving one point out leaves out its whole stretch
+    const a = ch[0].q, z = ch[ch.length - 1].q;
+    if (ch.length > 1 && s >= a.s && s <= z.s) {
+      let k = 1;
+      for (let n = 0; n < ch.length - 1; n++) {
+        const A = ch[n].q, B = ch[n + 1].q;
+        if (s <= B.s) { const t = B.s > A.s ? (s - A.s) / (B.s - A.s) : 0, e = t * t * (3 - 2 * t); k = vwK(A, side) + (vwK(B, side) - vwK(A, side)) * e; break; }
+      }
+      f *= k; continue;
+    }
+    const q = ch.length > 1 && s > z.s ? z : ch.length > 1 ? a : a;
     let d = Math.abs(s - q.s); if (closed) d = Math.min(d, 1 - d);
+    if (ch.length > 1 && closed) { const da = Math.min(Math.abs(s - a.s), 1 - Math.abs(s - a.s)), dz = Math.min(Math.abs(s - z.s), 1 - Math.abs(s - z.s)); const e = da < dz ? a : z; d = Math.min(da, dz); f *= 1 + (vwK(e, side) - 1) * vwBump(d / Math.max(1e-4, e.r)); continue; }
     f *= 1 + (vwK(q, side) - 1) * vwBump(d / Math.max(1e-4, q.r));
-  });
+  }
   return Math.max(0.01, f);
 }
 const vwHalf = (it, s, side) => it.strokeWidth / 2 * (it.data.vw ? vwProfile(it, s, -1, side) : 1);
@@ -5732,7 +5754,9 @@ function vwDraw(it, ctx, param, psm) {
   const sh = vwShape(it);
   sh.fillColor = it.strokeColor; sh.opacity = it.opacity; sh.blendMode = it.blendMode; sh.strokeColor = null;
   if (!it._matrix.isIdentity()) { sh.applyMatrix = false; sh.matrix = it._matrix; } else if (!sh._matrix.isIdentity()) sh.matrix = new paper.Matrix();
-  origDraw.call(sh, ctx, param, psm);
+  // the outline is a helper shape that isn't in the drawing: when effects render only this line, let it draw too
+  const cap = capture; capture = null;
+  try { origDraw.call(sh, ctx, param, psm); } finally { capture = cap; }
 }
 // its outline (stroke bounds) includes the swollen parts, so effects and exports don't clip them
 { const own = paper.Item.prototype.getStrokeBounds;
@@ -5794,6 +5818,20 @@ function vwRemove(it, i) {
   it.data.vw.splice(i, 1); if (!it.data.vw.length) delete it.data.vw;
   VW.hover = null; commit(); drawOverlay();
 }
+// a Shift-made point: as wide as the one it copies, joined to it (whichever comes later along the line carries the join)
+function vwCopyWidth(d) {
+  const { it, idx, want, partner } = d, q = it.data.vw[idx];
+  if (d.jSet) { d.jSet.j = d.jWas; if (!d.jSet.j) delete d.jSet.j; d.jSet = null; }
+  if (partner && Math.abs(partner.s - q.s) > 1e-5) {
+    const later = q.s > partner.s ? q : partner;
+    d.jSet = later; d.jWas = later.j; later.j = 1;
+  }
+  const sc = Math.hypot(it.globalMatrix.a, it.globalMatrix.b) || 1, base = it.strokeWidth / 2 * sc;
+  q.r = +Math.max(0.004, Math.min(0.5, want.reach / (vwLength(it) * sc))).toFixed(5);
+  q.kl = +Math.max(0.01, want.hl / base / vwProfile(it, q.s, idx, 1)).toFixed(4);
+  q.kr = +Math.max(0.01, want.hr / base / vwProfile(it, q.s, idx, -1)).toFixed(4);
+  repaint(); drawOverlay();
+}
 Tools.width = {
   down(p, e) {
     const h = widthHit(p);
@@ -5801,22 +5839,25 @@ Tools.width = {
     const it = h.it;
     if (!it.data.vw) it.data.vw = [];
     let idx = h.wp, isNew = false;
+    // Shift on a point's ◆: start a new point there, joined to it, and drag it along the line (the stretch stays smooth)
+    let partner = null, onDiamond = false;
+    if (e && e.shiftKey && idx >= 0 && h.part === 'c') { partner = it.data.vw[idx]; idx = -1; onDiamond = true; }
+    else if (e && e.shiftKey && idx < 0 && VW.last && VW.last.it === it && it.data.vw.includes(VW.last.q)) partner = VW.last.q;
     if (idx < 0) { it.data.vw.push({ s: +h.s.toFixed(5), kl: 1, kr: 1, r: 0.05 }); idx = it.data.vw.length - 1; isNew = true; }
     const q = it.data.vw[idx];
     if (q.k !== undefined) { if (q.kl === undefined) q.kl = q.k; if (q.kr === undefined) q.kr = q.k; delete q.k; }
     // Shift-click the line: a new width point as wide as the last one you set (each side, and how far it reaches)
-    let copied = false;
-    if (isNew && e && e.shiftKey && VW.last) {
-      const base = it.strokeWidth / 2 * (Math.hypot(it.globalMatrix.a, it.globalMatrix.b) || 1);
-      q.kl = +Math.max(0.01, VW.last.hl / base / vwProfile(it, q.s, idx, 1)).toFixed(4);
-      q.kr = +Math.max(0.01, VW.last.hr / base / vwProfile(it, q.s, idx, -1)).toFixed(4);
-      q.r = +Math.max(0.004, Math.min(0.5, VW.last.reach / (vwLength(it) * (Math.hypot(it.globalMatrix.a, it.globalMatrix.b) || 1)))).toFixed(5);
+    let copied = false, want = null;
+    if (isNew && e && e.shiftKey && (partner || VW.last)) {
+      const sc = Math.hypot(it.globalMatrix.a, it.globalMatrix.b) || 1;
+      want = partner ? { hl: vwHalf(it, partner.s, 1) * sc, hr: vwHalf(it, partner.s, -1) * sc, reach: partner.r * vwLength(it) * sc } : VW.last;
+      if (onDiamond) q.s = partner.s;
       copied = true;
     }
-    // centre ◆: slide along the line · a side handle: that side only (Shift: both) · the line: both sides
-    const mode = h.part === 'c' ? 'slide' : h.part === 'l' || h.part === 'r' ? (e && e.shiftKey ? 'both' : h.part) : 'both';
-    drag = { type: 'width', it, idx, isNew, mode, start: p, moved: false, copied };
-    if (copied) { repaint(); drawOverlay(); }
+    // centre ◆: slide along the line · a side handle: that side only (Shift: both) · the line: both sides · Shift: a copy, slid along
+    const mode = copied ? 'slide' : h.part === 'c' ? 'slide' : h.part === 'l' || h.part === 'r' ? (e && e.shiftKey ? 'both' : h.part) : 'both';
+    drag = { type: 'width', it, idx, isNew, mode, start: p, moved: false, copied, want, partner, jSet: null };
+    if (copied) vwCopyWidth(drag);
     if (VW.spring) VW.spring.used = true;
     VW.hover = { ...h, wp: idx };
   },
@@ -5826,6 +5867,7 @@ Tools.width = {
     if (p.getDistance(drag.start) * view.zoom > 2) drag.moved = true;
     if (drag.mode === 'slide') {
       const loc = it.getNearestLocation(it.globalToLocal(p)); if (loc) q.s = +vwS(it, loc.path || it, loc.offset).toFixed(5);
+      if (drag.want) vwCopyWidth(drag);
     } else {
       const at = vwAt(it, q.s); if (!at) return;
       const off = it.globalToLocal(p).subtract(at.point).dot(at.normal);
@@ -5842,13 +5884,17 @@ Tools.width = {
   },
   up(p, e) {
     if (!drag || drag.type !== 'width') return;
-    const { it, idx, isNew, moved, copied, mode } = drag; drag = null;
+    const dd = drag, { it, idx, isNew, moved, copied, mode } = drag; drag = null;
     const q = it.data.vw && it.data.vw[idx];
-    if (q && isNew && !copied && (!moved || (Math.abs(q.kl - 1) < 0.01 && Math.abs(q.kr - 1) < 0.01))) it.data.vw.splice(idx, 1);   // a plain click adds nothing
+    if (q && isNew && copied && it.data.vw.some(o => o !== q && Math.abs(o.s - q.s) < 1e-4)) { it.data.vw.splice(idx, 1); if (dd.jSet) { dd.jSet.j = dd.jWas; if (!dd.jSet.j) delete dd.jSet.j; } }   // Shift-pressed on a ◆ and let go without dragging
+    else if (q && isNew && !copied && (!moved || (Math.abs(q.kl - 1) < 0.01 && Math.abs(q.kr - 1) < 0.01))) it.data.vw.splice(idx, 1);   // a plain click adds nothing
     // remember this width, for Shift-click
     if (q && it.data.vw && it.data.vw.includes(q) && (moved || copied) && mode !== 'slide') {
       const sc = Math.hypot(it.globalMatrix.a, it.globalMatrix.b) || 1;
-      VW.last = { hl: vwHalf(it, q.s, 1) * sc, hr: vwHalf(it, q.s, -1) * sc, reach: q.r * vwLength(it) * sc };
+      VW.last = { hl: vwHalf(it, q.s, 1) * sc, hr: vwHalf(it, q.s, -1) * sc, reach: q.r * vwLength(it) * sc, it, q };
+    } else if (q && copied && it.data.vw && it.data.vw.includes(q)) {
+      const sc = Math.hypot(it.globalMatrix.a, it.globalMatrix.b) || 1;
+      VW.last = { hl: vwHalf(it, q.s, 1) * sc, hr: vwHalf(it, q.s, -1) * sc, reach: q.r * vwLength(it) * sc, it, q };
     }
     if (it.data.vw && !it.data.vw.length) delete it.data.vw;
     VW.hover = widthHit(p);
@@ -6012,6 +6058,66 @@ Tools.bucket = {
   move(p) { setCursor('crosshair'); },
   up() {}
 };
+
+// ---------- Line → shape: the stroke (as the Width tool shaped it) becomes a filled outline ----------
+const strokeable = i => (i instanceof paper.Path || i instanceof paper.CompoundPath) && !(i.parent instanceof paper.CompoundPath) && i.strokeColor && i.strokeWidth > 0 && !(i.data && i.data.frame) && !isText(topLevel(i) || i);
+const strokeTargets = list => list.flatMap(o => strokeable(o) ? [o] : o instanceof paper.Group && !isText(o) ? o.getItems({ match: strokeable }) : []);
+function outlineOf(it) {
+  const had = it.data.vw, tmp = !(Array.isArray(had) && had.length);
+  if (tmp) it.data.vw = [];
+  let sh;
+  try { sh = new CompoundPath({ children: vwPolys(it).map(r => new Path({ segments: r, closed: true, insert: false })), insert: false }); }
+  finally { if (tmp) { if (had === undefined) delete it.data.vw; else it.data.vw = had; } }
+  sh.fillRule = 'nonzero';
+  // one clean outline instead of many overlapping pieces (keeps Pathfinder and point editing tidy), merged piece by
+  // piece; if the merge doesn't cover exactly the same area (spot-checked), the overlapping pieces are kept: same look
+  try {
+    let u = null;
+    for (const k of sh.children.slice()) { const q = k.clone({ insert: false }); u = u ? u.unite(q, { insert: false }) : q; }
+    if (u && !u.isEmpty() && sameArea(sh, u)) { u.fillRule = 'nonzero'; sh = u; }
+  } catch (e) {}
+  if (!it._matrix.isIdentity()) sh.transform(it._matrix);
+  return sh;
+}
+function sameArea(a, b) {
+  const B = a.bounds; if (!B.width || !B.height) return false;
+  let bad = 0, n = 0;
+  for (let i = 0; i < 40; i++) for (let j = 0; j < 40; j++) {
+    const p = new Point(B.x + B.width * (i + 0.5 + 0.37 * Math.sin(i * 7 + j)) / 40, B.y + B.height * (j + 0.5 + 0.37 * Math.cos(j * 5 + i)) / 40);
+    n++; if (a.contains(p) !== b.contains(p)) bad++;
+  }
+  return bad <= n * 0.002;
+}
+function strokeToShape(list) {
+  const out = [];
+  for (const it of strokeTargets(list)) {
+    const o = outlineOf(it);
+    o.fillColor = it.strokeColor.clone(); o.strokeColor = null; o.fillRule = o.fillRule || 'nonzero';
+    let v = o;
+    if (it.fillColor && it.fillColor.alpha > 0) {   // keep its fill as its own shape underneath
+      const f = it.clone({ insert: false }); f.strokeColor = null; delete f.data.vw; f.data.bucket = undefined;
+      if (!f._matrix.isIdentity()) { f.applyMatrix = true; }
+      o.name = 'Outline'; f.name = 'Fill';
+      v = new Group({ children: [f, o], insert: false });
+    }
+    v.name = it.name || (v === o ? 'Shape' : 'Group');
+    v.opacity = it.opacity; v.blendMode = it.blendMode;
+    for (const k of ['effects', 'ko', 'dist']) if (it.data && it.data[k] !== undefined) v.data[k] = JSON.parse(JSON.stringify(it.data[k]));
+    v.insertAbove(it); it.remove(); out.push(v);
+  }
+  return out;
+}
+function strokeShapeCmd() {
+  const list = selection.length ? selection : directItem ? [directItem] : [];
+  if (!strokeTargets(list).length) return toast('Select a line (something with a stroke) to turn it into a shape');
+  const tops = new Set(list.map(topLevel));
+  const made = strokeToShape(list);
+  selection = [...tops].filter(t => t && t.parent).concat(made.filter(m => !tops.has(topLevel(m)) && ![...tops].some(t => t && t.parent && m.isDescendant(t))));
+  selection = [...new Set(selection.map(i => topLevel(i) || i))];
+  directItem = null; project.deselectAll();
+  commit(); refresh();
+  toast(made.length === 1 ? 'Line turned into a shape – effects, Pathfinder and colours now work on it like any shape' : made.length + ' lines turned into shapes');
+}
 
 // Knockout shapes: which containers hold them (refreshed with the effects)
 const KO = { all: false, layers: new Set() };
