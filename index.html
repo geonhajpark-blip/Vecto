@@ -2819,7 +2819,7 @@ const HINTS = {
   star: 'Drag to draw · set points & inner radius in Shape Options',
   hand: 'Drag to pan · ⌘/Ctrl + scroll to zoom',
   mirror: 'Drag to draw the mirror line · it clicks onto straight up/down/across · Shift = 45° steps',
-  width: 'Drag a line away from itself to make it thicker there, towards itself to thin it · Drag a ○ side handle to change just that side (Shift: both) · Drag the ◆ to slide it along · Double-click it or press Delete to remove · Hold W to use this from any tool',
+  width: 'Drag a line away from itself to make it thicker there, towards itself to thin it · Shift-click the line to add a point as wide as the last one · Drag a ○ side handle to change just that side (Shift: both) · Drag the ◆ to slide it along · Double-click it or press Delete to remove · Hold W to use this from any tool',
   bucket: 'Click inside an area closed off by lines to fill it with the fill colour · lines just need to meet or cross (small gaps are bridged) · the fill goes behind the lines',
   builder: 'Click a piece to keep it (click again to drop) · Drag across pieces to merge them into one · Alt-drag to drop · Enter applies, Esc cancels',
 };
@@ -5804,9 +5804,19 @@ Tools.width = {
     if (idx < 0) { it.data.vw.push({ s: +h.s.toFixed(5), kl: 1, kr: 1, r: 0.05 }); idx = it.data.vw.length - 1; isNew = true; }
     const q = it.data.vw[idx];
     if (q.k !== undefined) { if (q.kl === undefined) q.kl = q.k; if (q.kr === undefined) q.kr = q.k; delete q.k; }
+    // Shift-click the line: a new width point as wide as the last one you set (each side, and how far it reaches)
+    let copied = false;
+    if (isNew && e && e.shiftKey && VW.last) {
+      const base = it.strokeWidth / 2 * (Math.hypot(it.globalMatrix.a, it.globalMatrix.b) || 1);
+      q.kl = +Math.max(0.01, VW.last.hl / base / vwProfile(it, q.s, idx, 1)).toFixed(4);
+      q.kr = +Math.max(0.01, VW.last.hr / base / vwProfile(it, q.s, idx, -1)).toFixed(4);
+      q.r = +Math.max(0.004, Math.min(0.5, VW.last.reach / (vwLength(it) * (Math.hypot(it.globalMatrix.a, it.globalMatrix.b) || 1)))).toFixed(5);
+      copied = true;
+    }
     // centre ◆: slide along the line · a side handle: that side only (Shift: both) · the line: both sides
     const mode = h.part === 'c' ? 'slide' : h.part === 'l' || h.part === 'r' ? (e && e.shiftKey ? 'both' : h.part) : 'both';
-    drag = { type: 'width', it, idx, isNew, mode, start: p, moved: false };
+    drag = { type: 'width', it, idx, isNew, mode, start: p, moved: false, copied };
+    if (copied) { repaint(); drawOverlay(); }
     if (VW.spring) VW.spring.used = true;
     VW.hover = { ...h, wp: idx };
   },
@@ -5832,9 +5842,14 @@ Tools.width = {
   },
   up(p, e) {
     if (!drag || drag.type !== 'width') return;
-    const { it, idx, isNew, moved } = drag; drag = null;
+    const { it, idx, isNew, moved, copied, mode } = drag; drag = null;
     const q = it.data.vw && it.data.vw[idx];
-    if (q && isNew && (!moved || (Math.abs(q.kl - 1) < 0.01 && Math.abs(q.kr - 1) < 0.01))) it.data.vw.splice(idx, 1);   // a plain click adds nothing
+    if (q && isNew && !copied && (!moved || (Math.abs(q.kl - 1) < 0.01 && Math.abs(q.kr - 1) < 0.01))) it.data.vw.splice(idx, 1);   // a plain click adds nothing
+    // remember this width, for Shift-click
+    if (q && it.data.vw && it.data.vw.includes(q) && (moved || copied) && mode !== 'slide') {
+      const sc = Math.hypot(it.globalMatrix.a, it.globalMatrix.b) || 1;
+      VW.last = { hl: vwHalf(it, q.s, 1) * sc, hr: vwHalf(it, q.s, -1) * sc, reach: q.r * vwLength(it) * sc };
+    }
     if (it.data.vw && !it.data.vw.length) delete it.data.vw;
     VW.hover = widthHit(p);
     if (moved || isNew) commit();
