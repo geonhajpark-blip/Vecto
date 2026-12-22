@@ -2546,7 +2546,13 @@ const Tools = {
       let hit = null;
       if (directItem && directItem.parent) hit = directItem.hitTest(p, { segments: true, handles: true, tolerance: tol });
       if (!hit) { hitPt = p; hit = artLayer.hitTest(p, { segments: true, fill: true, stroke: true, tolerance: tol, match: unlocked }); }
-      if (!hit) { project.deselectAll(); directItem = null; selection = []; drag = null; refreshPanels(); return; }
+      if (!hit) {   // empty canvas: drag a box to pick the points inside it (Shift adds, Alt takes away; a plain click clears)
+        const base = new Set(e.shiftKey || e.altKey ? allPickedSegs() : []);
+        if (!e.shiftKey && !e.altKey) { project.deselectAll(); directItem = null; selection = []; }
+        drag = { type: 'dmarq', start: p, base, sub: e.altKey && !e.shiftKey, moved: false };
+        marquee = new Rectangle(p, p);
+        refreshPanels(); return;
+      }
 
       if (hit.type === 'handle-in' || hit.type === 'handle-out') {
         drag = { type: 'handle', seg: hit.segment, which: hit.type, moved: false };
@@ -2559,7 +2565,7 @@ const Tools = {
         if (owner !== directItem) { if (!e.shiftKey) project.deselectAll(); directItem = owner; }
         let only = null;
         if (e.shiftKey) seg.selected = !seg.selected;
-        else if (!seg.selected) { pathsOf(directItem).forEach(pp => pp.segments.forEach(s => s.selected = false)); seg.selected = true; }
+        else if (!seg.selected) { allPickedSegs().forEach(s => s.selected = false); seg.selected = true; }
         else only = seg;   // already picked with others: dragging moves them all, a plain click keeps just this one
         owner.selected = true;
         directOnly = only;
@@ -2572,8 +2578,8 @@ const Tools = {
         directItem = item;
         item.fullySelected = true;
       }
-      selection = [topLevel(directItem)];
-      const segs = pathsOf(directItem).flatMap(pp => pp.segments.filter(s => s.selected));
+      selection = [...new Set([directItem, ...allPickedSegs().map(sg => sg.path)].map(topLevel).filter(Boolean))];
+      const segs = allPickedSegs();   // points picked on several shapes all move together
       drag = { type: 'segs', segs, last: p, moved: false, only: hit.type === 'segment' ? directOnly : null };
       directOnly = null;
       refreshPanels();
@@ -2584,6 +2590,12 @@ const Tools = {
       if (!drag) {
         hitPt = p; const h = artLayer.hitTest(p, { segments: true, tolerance: 8 / view.zoom, match: unlocked });
         setCursor(h ? 'pointer' : 'default');
+        return;
+      }
+      if (drag.type === 'dmarq') {
+        marquee = new Rectangle(drag.start, p);
+        if (marquee.width * view.zoom > 2 || marquee.height * view.zoom > 2) drag.moved = true;
+        if (drag.moved) dmarqApply(drag);
         return;
       }
       if (drag.type === 'segs') {
@@ -2607,6 +2619,17 @@ const Tools = {
     },
     up() {
       const d = drag; drag = null;
+      if (d && d.type === 'dmarq') {
+        marquee = null;
+        if (d.moved) dmarqApply(d);
+        // the shape with the most picked points is the one being edited (the point panel shows it)
+        const picked = allPickedSegs(), count = new Map();
+        for (const sg of picked) { const o = sg.path.parent instanceof CompoundPath ? sg.path.parent : sg.path; count.set(o, (count.get(o) || 0) + 1); }
+        let best = null; for (const [o, n] of count) if (!best || n > count.get(best)) best = o;
+        directItem = best; if (best) best.selected = true;
+        selection = [...new Set([...count.keys()].map(topLevel).filter(Boolean))];
+        refreshPanels(); drawOverlay(); return;
+      }
       if (d && d.moved) return commit();
       if (d && d.only && d.only.path) {   // clicked (no drag) one of several picked points: keep only that one
         project.getItems({ class: paper.Path }).forEach(pp => pp.segments.forEach(sg => { if (sg !== d.only && sg.selected) sg.selected = false; }));
@@ -2768,9 +2791,26 @@ function finishPen(keepSel) {
   commit();
 }
 
+// every point picked with Direct Selection, on any shape
+function dmarqPaths() {
+  return artLayer.getItems({ class: paper.Path, match: q => q.segments && q.segments.length && visibleChain(q) && !(q.data && q.data.frame) && (t => t && selectable(t) && !isText(t) && !isGuide(t))(topLevel(q)) });
+}
+const allPickedSegs = () => artLayer.getItems({ class: paper.Path, match: q => q.segments && q.segments.some(sg => sg.selected) }).flatMap(q => q.segments.filter(sg => sg.selected));
+// the box picks the points inside it (added to the points picked before with Shift, taken away from them with Alt)
+function dmarqApply(d) {
+  const R = marquee; if (!R) return;
+  for (const q of dmarqPaths()) {
+    const m = q.globalMatrix;
+    for (const sg of q.segments) {
+      const inside = R.contains(m.transform(sg.point)), had = d.base.has(sg);
+      const on = d.sub ? had && !inside : had || inside;
+      if (sg.selected !== on) sg.selected = on;
+    }
+  }
+}
 const HINTS = {
   select: 'Click to select · Shift-click to add · Drag handles to scale (Shift = proportional) · Alt-drag to duplicate',
-  direct: 'Drag anchor points or bezier handles · Shift-click to pick several points (on any line) · ⌘J joins two picked points · Double-click a point to toggle smooth/corner · Double-click an edge to add a point · ⌫ deletes points',
+  direct: 'Drag anchor points or bezier handles · Drag a box over empty canvas to pick all the points inside (Shift adds, Alt takes away) · Shift-click to pick several points (on any line) · ⌘J joins two picked points · Double-click a point to toggle smooth/corner · Double-click an edge to add a point · ⌫ deletes points',
   pen: 'Click for corners, drag for curves · Click the first point to close · Enter / Esc to finish · On a selected path: click an edge to add a point, a point to delete it, an open end to continue',
   line: 'Drag to draw a line · Shift snaps to 45°',
   rect: 'Drag to draw · Shift = square · Alt = from center · Click for 100×100',
