@@ -6536,6 +6536,30 @@ const EFFECTS = {
     pad: p => p.radius * 3 + 2,
     run: (c, p, { s }) => blurCanvas(c, p.radius * s)
   },
+  sharpen: {
+    name: 'Sharpen',
+    params: [
+      { k: 'amount', label: 'Amount', min: 0, max: 300, def: 100, unit: '%' },
+      { k: 'radius', label: 'Radius', min: 0.3, max: 10, step: 0.1, def: 1.2, unit: 'px' },
+      { k: 'threshold', label: 'Threshold', min: 0, max: 60, def: 2, title: 'Leave smooth areas alone: only differences bigger than this get sharpened' },
+    ],
+    pad: p => p.radius * 3 + 2,
+    // unsharp mask: push each pixel away from its blurred surroundings, so edges and detail get crisper
+    run(c, p, { s }) {
+      const r = Math.max(0.3, p.radius * s), amt = p.amount / 100, th = p.threshold;
+      if (!amt) return c;
+      const src = pixels(c), bl = pixels(blurCanvas(c, r)), d = src.data, b = bl.data;
+      for (let i = 0; i < d.length; i += 4) {
+        if (!d[i + 3] || !b[i + 3]) continue;
+        for (let k = 0; k < 3; k++) {
+          const diff = d[i + k] - b[i + k];
+          if (Math.abs(diff) <= th) continue;
+          d[i + k] = Math.max(0, Math.min(255, d[i + k] + amt * diff));
+        }
+      }
+      return toCanvas(src);
+    }
+  },
   shadow: {
     name: 'Drop shadow',
     params: [
@@ -6899,6 +6923,21 @@ function belowGetter(E, R, s, layerOnly) {
   return () => c || (c = drawScene(R, s, belowFilter(E, layerOnly)));
 }
 // distorter: effects applied to what is stacked above it, inside its outline
+// the scene inside R with every object's and layer's grain left out (their other effects stay)
+function withoutGrain(R, s, maxPx, filter) {
+  const swapped = [];
+  for (const it of [...allObjects(), ...layers()]) {
+    if (!it.__fxOut || !it.visible || !it.strokeBounds.intersects(R)) continue;
+    const all = liveEffects(it); if (!all.some(e => e.type === 'grain')) continue;
+    const rest = all.filter(e => e.type !== 'grain');
+    let out = null;
+    if (rest.length) { try { out = renderTarget(it, rest, s, R, maxPx); } catch (e) { console.warn(e); } }
+    swapped.push([it, it.__fxOut]);
+    if (out) it.__fxOut = out; else delete it.__fxOut;
+  }
+  try { return drawScene(R, s, filter); }
+  finally { for (const [it, o] of swapped) it.__fxOut = o; }
+}
 function renderDistorter(E, list, s, clip, maxPx) {
   const inv = !!E.data.distorterInvert;
   const R = (inv ? artboard.bounds.unite(E.bounds) : E.bounds).expand(padOf(list)).intersect(clip);
@@ -6909,7 +6948,10 @@ function renderDistorter(E, list, s, clip, maxPx) {
   const aboveF = it => it !== bgLayer && (!isLayer(it.parent) || order.indexOf(it) > idx);
   // 'below' (data.distorterBelow): the things under it get the effects · otherwise the things stacked over it do
   const below = !!E.data.distorterBelow;
-  const under = below ? runChain(list, drawScene(R, s, belowF), { R, s, G: E.bounds }) : drawScene(R, s, belowF);
+  // a reversed grain takes the grain OFF what's under it: those things are drawn again here without their grain
+  const removing = below && list.some(e => e.type === 'grain' && e.remove);
+  if (removing) list = list.filter(e => !(e.type === 'grain' && e.remove));
+  const under = below ? runChain(list, removing ? withoutGrain(R, s, maxPx, belowF) : drawScene(R, s, belowF), { R, s, G: E.bounds }) : drawScene(R, s, belowF);
   const over = below ? drawScene(R, s, aboveF) : runChain(list, drawScene(R, s, aboveF), { R, s, G: E.bounds });
   const ctx = under.getContext('2d');
   ctx.drawImage(over, 0, 0);
@@ -7037,6 +7079,7 @@ function flipEffect(e) {
     case 'deboss': return { ...e, style: p.style === 'emboss' ? 'deboss' : 'emboss' };
     case 'offset': return { ...e, distance: -p.distance };
   }
+  if (e.type === 'grain' && (!p.fade || p.fade === 'none' || e.remove)) return { ...e, remove: !e.remove };
   if (p.fade && p.fade !== 'none') return { ...e, fadeInv: !e.fadeInv };
   return null;
 }
@@ -7048,8 +7091,13 @@ function reverseEffects() {
   for (const T of targets) {
     const l = effectsOf(T);
     if (l.length > 1) { T.data.effects = l.slice().reverse(); order++; }
-    else if (l.length === 1) { const f = flipEffect(l[0]); if (f) { T.data.effects = [f]; flipped++; } else stuck = EFFECTS[l[0].type].name; }
+    else if (l.length === 1) {
+      const f = flipEffect(l[0]);
+      if (f && f.type === 'grain' && f.remove !== !!l[0].remove && !isDistorter(T) && f.remove) { stuck = 'grainObj'; continue; }
+      if (f) { T.data.effects = [f]; flipped++; } else stuck = EFFECTS[l[0].type].name;
+    }
   }
+  if (stuck === 'grainObj' && !order && !flipped) return toast('To take the grain off part of something: draw a shape over that part, give it Grain, tick Invisible · affects below, then Reverse – the grain under it disappears');
   if (!order && !flipped) return toast(stuck ? stuck + ' has no direction to reverse – Reverse flips shadows, emboss/deboss, offsets and fades, or swaps the order of 2+ effects' : 'Add an effect first');
   commit(); refresh();
   toast(order ? 'Effect order reversed – they now run bottom to top' : 'Effect reversed');
@@ -7126,7 +7174,7 @@ function effectCard(T, e) {
   card.dataset.fx = e.id;
   head.querySelector('.grip').onpointerdown = ev => fxDragStart(ev, T, e.id, card);
   head.querySelector('.grip').onclick = ev => ev.stopPropagation();
-  head.querySelector('.nm').textContent = def.name;
+  head.querySelector('.nm').textContent = def.name + (e.type === 'grain' && e.remove ? ' · removing' : '');
   const btn = (cls, title, html, fn) => { const b = document.createElement('button'); b.className = 'ic ' + cls; b.title = title; b.innerHTML = html; b.onclick = ev => { ev.stopPropagation(); fn(); }; return b; };
   if (def.seed) head.appendChild(btn('', 'New random variation', SEED_ICON, () => setEffects(T, effectsOf(T).map(x => x.id === e.id ? { ...x, seed: newSeed() } : x))));
   head.appendChild(btn(e.on === false ? '' : 'on', e.on === false ? 'Turn on' : 'Turn off', e.on === false ? EYE_OFF : EYE, () => setEffects(T, effectsOf(T).map(x => x.id === e.id ? { ...x, on: x.on === false } : x))));
