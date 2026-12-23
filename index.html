@@ -1302,6 +1302,8 @@
         <button class="ib" data-align="distH" title="Distribute horizontally"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="7" width="4" height="10"/><rect x="10" y="7" width="4" height="10"/><rect x="17" y="7" width="4" height="10"/></svg></button>
         <button class="ib" data-align="distV" title="Distribute vertically"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="3" width="10" height="4"/><rect x="7" y="10" width="10" height="4"/><rect x="7" y="17" width="10" height="4"/></svg></button>
       </div>
+      <div class="row" style="margin:2px 0 4px"><label class="lbl" style="width:auto">Align to</label>
+        <div class="seg" id="alignTo" style="flex:1"><button class="on" data-v="artboard" title="Several shapes selected: move them together, as one shape, to the artboard's edge or centre (their spacing stays the same)">Artboard</button><button data-v="each" title="Several shapes selected: line them up with each other">Each other</button></div></div>
       <div class="icon-grid g8">
         <button class="ib" data-arr="front" title="Bring to front (⇧⌘])"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="1" fill="currentColor"/><path d="M4 16V5a1 1 0 0 1 1-1h11"/></svg></button>
         <button class="ib" data-arr="forward" title="Bring forward (⌘])"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="1" fill="currentColor"/><rect x="4" y="4" width="11" height="11" rx="1"/></svg></button>
@@ -3798,6 +3800,15 @@ function align(kind) {
     });
     return commit();
   }
+  if (selection.length > 1 && ALIGN_TO === 'artboard') {   // the whole selection moves as one shape
+    const ref = artboard.bounds, b = selBounds();
+    const d = {
+      left: [ref.left - b.left, 0], right: [ref.right - b.right, 0], hcenter: [ref.center.x - b.center.x, 0],
+      top: [0, ref.top - b.top], bottom: [0, ref.bottom - b.bottom], vcenter: [0, ref.center.y - b.center.y]
+    }[kind];
+    moveSel(new Point(d));
+    return commit();
+  }
   const ref = selection.length === 1 ? artboard.bounds : selBounds();
   selection.forEach(i => {
     const b = i.bounds;
@@ -5217,6 +5228,10 @@ $('#mbRemove').onclick = mirrorRemoveLine;
 $$('.pf').forEach(b => b.addEventListener('click', () => pathfinder(b.dataset.pf)));
 $('#bUnite').addEventListener('click', () => pathfinder('unite'));
 $('#bJoin').addEventListener('click', () => joinPoints());
+var ALIGN_TO = (() => { try { return localStorage.getItem('vectra-align-to') || 'artboard'; } catch (e) { return 'artboard'; } })();
+$$('#alignTo button').forEach(b => { b.classList.toggle('on', b.dataset.v === ALIGN_TO); b.onclick = () => {
+  ALIGN_TO = b.dataset.v; try { localStorage.setItem('vectra-align-to', ALIGN_TO); } catch (e) {}
+  $$('#alignTo button').forEach(x => x.classList.toggle('on', x === b)); }; });
 $$('[data-align]').forEach(b => b.addEventListener('click', () => align(b.dataset.align)));
 $$('[data-arr]').forEach(b => b.addEventListener('click', () => arrange(b.dataset.arr)));
 $('#bBuilder').onclick = startBuilder;
