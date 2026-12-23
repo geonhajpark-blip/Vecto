@@ -6938,20 +6938,41 @@ function withoutGrain(R, s, maxPx, filter) {
   try { return drawScene(R, s, filter); }
   finally { for (const [it, o] of swapped) it.__fxOut = o; }
 }
-function renderDistorter(E, list, s, clip, maxPx) {
+// The scene up to stacking position upTo, with the invisible shapes below that position already applied (each one only
+// sees what's under it, and so does the one stacked over it: a blur over a grain remover blurs the clean result)
+function sceneUpTo(R, s, upTo, maxPx, base) {
+  const order = allObjects();
+  const c = base || drawScene(R, s, it => !isLayer(it.parent) || order.indexOf(it) <= upTo);
+  const ctx = c.getContext('2d');
+  for (let k = 0; k < upTo; k++) {
+    const D = order[k];
+    if (!isDistorter(D) || !D.visible || !D.parent.visible) continue;
+    const list = liveEffects(D); if (!list.length) continue;
+    if (!D.data.distorterInvert && !D.bounds.expand(padOf(list)).intersects(R)) continue;
+    let res = null;
+    try { res = renderDistorter(D, list, s, R, maxPx, upTo); } catch (e) { console.warn('distorter failed', e); }
+    if (!res) continue;
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(res.canvas, (res.rect.x - R.x) * s, (res.rect.y - R.y) * s, res.rect.width * s, res.rect.height * s);
+    ctx.restore();
+  }
+  return c;
+}
+function renderDistorter(E, list, s, clip, maxPx, limit = Infinity) {
   const inv = !!E.data.distorterInvert;
   const R = (inv ? artboard.bounds.unite(E.bounds) : E.bounds).expand(padOf(list)).intersect(clip);
   if (R.width < 1 || R.height < 1) return null;
   s = fitScale(R, s, maxPx);
   const order = allObjects(), idx = order.indexOf(E);
   const belowF = it => !isLayer(it.parent) || order.indexOf(it) <= idx;
-  const aboveF = it => it !== bgLayer && (!isLayer(it.parent) || order.indexOf(it) > idx);
+  const aboveF = it => it !== bgLayer && (!isLayer(it.parent) || (order.indexOf(it) > idx && order.indexOf(it) <= limit));
   // 'below' (data.distorterBelow): the things under it get the effects · otherwise the things stacked over it do
   const below = !!E.data.distorterBelow;
   // a reversed grain takes the grain OFF what's under it: those things are drawn again here without their grain
   const removing = below && list.some(e => e.type === 'grain' && e.remove);
   if (removing) list = list.filter(e => !(e.type === 'grain' && e.remove));
-  const under = below ? runChain(list, removing ? withoutGrain(R, s, maxPx, belowF) : drawScene(R, s, belowF), { R, s, G: E.bounds }) : drawScene(R, s, belowF);
+  const base = sceneUpTo(R, s, idx, maxPx, removing ? withoutGrain(R, s, maxPx, belowF) : null);
+  const under = below ? runChain(list, base, { R, s, G: E.bounds }) : base;
   const over = below ? drawScene(R, s, aboveF) : runChain(list, drawScene(R, s, aboveF), { R, s, G: E.bounds });
   const ctx = under.getContext('2d');
   ctx.drawImage(over, 0, 0);
