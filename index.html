@@ -7011,17 +7011,19 @@ function withoutGrain(R, s, maxPx, filter, strip = e => e.type === 'grain') {
 }
 // The scene up to stacking position upTo, with the invisible shapes below that position already applied (each one only
 // sees what's under it, and so does the one stacked over it: a blur over a grain remover blurs the clean result)
-function sceneUpTo(R, s, upTo, maxPx, base) {
+function sceneUpTo(R, s, upTo, maxPx, base, strip) {
   const order = allObjects();
   const c = base || drawScene(R, s, it => !isLayer(it.parent) || order.indexOf(it) <= upTo);
   const ctx = c.getContext('2d');
   for (let k = 0; k < upTo; k++) {
     const D = order[k];
     if (!isDistorter(D) || !D.visible || !D.parent.visible) continue;
-    const list = liveEffects(D); if (!list.length) continue;
+    // a protected area above takes these effects off too: leave them out of the invisible shapes under it
+    const list = liveEffects(D).filter(e => !(strip && strip(e))); if (!list.length) continue;
+    if (strip && !list.some(e => e.type !== 'feather')) continue;
     if (!D.data.distorterInvert && !D.bounds.expand(padOf(list)).intersects(R)) continue;
     let res = null;
-    try { res = renderDistorter(D, list, s, R, maxPx, upTo); } catch (e) { console.warn('distorter failed', e); }
+    try { res = renderDistorter(D, list, s, R, maxPx, upTo, strip); } catch (e) { console.warn('distorter failed', e); }
     if (!res) continue;
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(res.canvas, (res.rect.x - R.x) * s, (res.rect.y - R.y) * s, res.rect.width * s, res.rect.height * s);
@@ -7029,7 +7031,27 @@ function sceneUpTo(R, s, upTo, maxPx, base) {
   }
   return c;
 }
-function renderDistorter(E, list, s, clip, maxPx, limit = Infinity) {
+// protected areas stacked UNDER an invisible shape still keep its effects off: cut their outline (softened by their
+// Feather) out of what the invisible shape paints (protected areas above it already leave it out on their own)
+function protectHoles(E, order, idx, list, c, R, s) {
+  const real = list.filter(e => e.type !== 'feather' && e.type !== 'clear');
+  if (!real.length) return;
+  for (let k = 0; k < idx; k++) {
+    const P = order[k];
+    if (!isDistorter(P) || !P.visible || !P.parent.visible || !P.data.distorterBelow || P.data.distorterInvert) continue;
+    const pl = liveEffects(P), cl = pl.filter(e => e.type === 'clear');
+    if (!cl.length || !P.bounds.intersects(R)) continue;
+    const gone = new Set(cl.map(e => e.which || 'all'));
+    if (!gone.has('all') && !real.every(e => gone.has(e.type))) continue;
+    const m = mkCanvas(c.width, c.height), mc = m.getContext('2d');
+    mc.setTransform(s, 0, 0, s, -R.x * s, -R.y * s); mc.fillStyle = '#000';
+    mc.fill(new Path2D(P instanceof paper.PathItem ? P.pathData : `M${P.bounds.x} ${P.bounds.y}h${P.bounds.width}v${P.bounds.height}h${-P.bounds.width}z`), P.fillRule === 'evenodd' ? 'evenodd' : 'nonzero');
+    const f = pl.find(e => e.type === 'feather');
+    const hole = f ? EFFECTS.feather.run(m, f, { s, R, G: P.bounds }) : m;
+    const x = c.getContext('2d'); x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'destination-out'; x.drawImage(hole, 0, 0); x.restore();
+  }
+}
+function renderDistorter(E, list, s, clip, maxPx, limit = Infinity, outer = null) {
   const inv = !!E.data.distorterInvert;
   const R = (inv ? artboard.bounds.unite(E.bounds) : E.bounds).expand(padOf(list)).intersect(clip);
   if (R.width < 1 || R.height < 1) return null;
@@ -7047,13 +7069,17 @@ function renderDistorter(E, list, s, clip, maxPx, limit = Infinity) {
   if (list.some(e => e.type === 'grain' && e.remove)) gone.add('grain');
   const removing = below && gone.size > 0;
   list = list.filter(e => e.type !== 'clear' && !(e.type === 'grain' && e.remove));
-  const strip = gone.has('all') ? () => true : e => gone.has(e.type);
-  const base = sceneUpTo(R, s, idx, maxPx, removing ? withoutGrain(R, s, maxPx, belowF, strip) : null);
+  const own = gone.has('all') ? () => true : e => gone.has(e.type);
+  // a protected area over this one also takes its effects off what this one shows
+  const strip = outer && gone.size ? e => own(e) || outer(e) : outer || own;
+  const stripping = removing || !!outer;
+  const base = sceneUpTo(R, s, idx, maxPx, stripping ? withoutGrain(R, s, maxPx, belowF, strip) : null, stripping ? strip : null);
   const under = below ? runChain(list, base, { R, s, G: E.bounds }) : base;
   const over = below ? drawScene(R, s, aboveF) : runChain(list, drawScene(R, s, aboveF), { R, s, G: E.bounds });
   const ctx = under.getContext('2d');
   ctx.drawImage(over, 0, 0);
   const pd = E instanceof paper.PathItem ? E.pathData : `M${E.bounds.x} ${E.bounds.y}h${E.bounds.width}v${E.bounds.height}h${-E.bounds.width}z`;
+  protectHoles(E, order, idx, list, under, R, s);
   if (fth && (fth.kind === 'linear' || fth.kind === 'radial' || fth.radius * s >= 0.5)) {
     const m = mkCanvas(under.width, under.height), mc = m.getContext('2d');
     mc.setTransform(s, 0, 0, s, -R.x * s, -R.y * s); mc.fillStyle = '#000';
