@@ -3045,6 +3045,7 @@ async function cloudInit(bootLoaded) {
     } catch (e) {}
   }
   CLOUD.on = true;
+  setTimeout(() => cloudFontsSync().catch(() => {}), 0);
   if (incoming.length) {
     leaveDoc();
     const keep = localKeep.map(d => {
@@ -11796,9 +11797,48 @@ async function addFontData(name, data, quiet) {
   if (typeof refreshTextMetrics === 'function') refreshTextMetrics();
   return v;
 }
+// fonts also go to your Claude account (like projects), so they're there on any computer and survive the browser
+// clearing its storage: each font file is an asset, listed in one row ('__fonts') next to the projects
+const fontType = name => /\.woff2$/i.test(name) ? 'font/woff2' : /\.woff$/i.test(name) ? 'font/woff' : /\.otf$/i.test(name) ? 'font/otf' : 'font/ttf';
+const sniffFontType = data => { const t = new TextDecoder().decode(new Uint8Array(data.slice(0, 4))); return t === 'wOF2' ? 'font/woff2' : t === 'wOFF' ? 'font/woff' : t === 'OTTO' ? 'font/otf' : 'font/ttf'; };
+async function cloudFontList() { const d = await CLOUD.coll.doc('__fonts').get(); return (d.exists && d.data().fonts) || []; }
+let fontSync = Promise.resolve();
+function cloudSaveFonts(items) {   // items: [{ name, data, type }]
+  return fontSync = fontSync.then(async () => {
+    if (!CLOUD.on || !items.length) return;
+    let list = await cloudFontList(); const drop = [];
+    for (const it of items) {
+      const up = await CLOUD.assets.upload(new Blob([it.data], { type: it.type || sniffFontType(it.data) }), { type: it.type || sniffFontType(it.data) });
+      list = list.filter(x => { if (x.name === it.name) { drop.push(x.asset); return false; } return true; }).concat([{ name: it.name, asset: up.id }]);
+    }
+    await CLOUD.coll.doc('__fonts').set({ fonts: list, saved: Date.now() });
+    drop.forEach(a => CLOUD.assets.delete(a).catch(() => {}));
+  }).catch(e => { console.warn('font cloud save', e); });
+}
+async function cloudFontsSync() {
+  if (!CLOUD.on) return;
+  let list = [], local = [];
+  try { list = await cloudFontList(); } catch (e) { console.warn('fonts', e); return; }
+  try { local = (await refKV('fonts')) || []; } catch (e) {}
+  let got = 0;
+  for (const x of list) {
+    if (local.some(l => l.name === x.name)) continue;
+    try {
+      const r = await fetch('/_blob/' + x.asset); if (!r.ok) continue;
+      const data = await r.arrayBuffer();
+      await addFontData(x.name, data, true); got++;
+      local = local.concat([{ name: x.name, data }]);
+    } catch (e) { console.warn('font load', x.name, e); }
+  }
+  if (got) { try { await refKV('fonts', local); } catch (e) {} if (typeof updateTextPanel === 'function') updateTextPanel(); if (typeof refreshFonts === 'function') refreshFonts(); }
+  // fonts only this browser had: put them in the account now
+  const missing = local.filter(l => !list.some(x => x.name === l.name)).map(l => ({ name: l.name, data: l.data }));
+  if (missing.length) cloudSaveFonts(missing);
+}
 $('#fontFileIn').onchange = async e => {
   const files = [...e.target.files]; e.target.value = '';
-  let saved = []; try { saved = (await refKV('fonts')) || []; } catch (err) {}
+  let saved = [], readOk = true; try { saved = (await refKV('fonts')) || []; } catch (err) { readOk = false; }
+  const toCloud = [];
   let last = null, n = 0;
   for (const f of files) {
     const name = f.name.replace(/\.(ttf|otf|woff2?)$/i, '');
@@ -11806,10 +11846,13 @@ $('#fontFileIn').onchange = async e => {
       const data = await f.arrayBuffer();
       last = await addFontData(name, data); n++;
       saved = saved.filter(x => x.name !== name).concat([{ name, data }]);
+      toCloud.push({ name, data, type: fontType(f.name) });
     } catch (err) { toast(`“${f.name}” couldn’t be read as a font`); }
   }
   if (!n) return;
-  try { await refKV('fonts', saved); } catch (err) { toast('Font added, but it couldn’t be kept for next time'); }
+  cloudSaveFonts(toCloud);
+  // never overwrite the fonts kept here when they couldn't be read just now
+  if (readOk) { try { await refKV('fonts', saved); } catch (err) { if (!CLOUD.on) toast('Font added, but it couldn’t be kept for next time'); } }
   if (last && (selTexts().length || textEdit)) applyTextStyle({ font: last });
   else if (last) TXT.font = last;
   updateTextPanel();
