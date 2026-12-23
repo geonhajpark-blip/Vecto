@@ -1190,7 +1190,7 @@
       <div class="row" id="fxKoRow" style="margin-bottom:2px"><label class="chk" title="This shape erases everything behind it, inside its outline"><input type="checkbox" id="fxKo">Knockout · erase behind</label></div>
       <div class="row" id="fxKoOpts"><select id="fxKoScope" title="What it erases"><option value="all">All layers below</option><option value="layer">This layer only</option></select>
         <label class="chk" title="Erase everything OUTSIDE the shape instead (works like a clipping mask)"><input type="checkbox" id="fxKoInv">Invert</label></div>
-      <div class="row fx-tools" id="fxTools"><button class="btn mini" id="fxCopy" style="flex:1;justify-content:center" title="Copy these effects and their settings (or press ⌘C with the pointer over the Effects panel; over one effect: just that one)">Copy</button><button class="btn mini" id="fxPaste" style="flex:1;justify-content:center" title="Paste the copied effects onto everything selected (or ⌘V after copying effects) – the same kind of effect already there takes the copied settings">Paste</button><button class="btn mini" id="fxReverse" style="flex:1;justify-content:center" title="Reverse the order the effects run in (top to bottom becomes bottom to top)">Reverse</button></div>
+      <div class="row fx-tools" id="fxTools"><button class="btn mini" id="fxCopy" style="flex:1;justify-content:center" title="Copy these effects and their settings (or press ⌘C with the pointer over the Effects panel; over one effect: just that one)">Copy</button><button class="btn mini" id="fxPaste" style="flex:1;justify-content:center" title="Paste the copied effects onto everything selected (or ⌘V after copying effects) – the same kind of effect already there takes the copied settings">Paste</button><button class="btn mini" id="fxReverse" style="flex:1;justify-content:center" title="Reverse: with 2+ effects, swap the order they run in · with one effect, flip it (shadow to the other side, emboss ↔ deboss, offset the other way, a fade the other direction)">Reverse</button></div>
       <div id="fxStack"></div>
       <div class="row fx-expand" id="fxExpandRow" hidden>
         <span class="lbl" title="Make it a shape (effects are baked in)">Expand</span>
@@ -7029,12 +7029,30 @@ function pasteEffects() {
   openEffect = null; commit(); refresh();
   toast((fxClip.length === 1 ? EFFECTS[fxClip[0].type].name : fxClip.length + ' effects') + ' pasted onto ' + (targets.length === 1 ? (targets[0].name || 'it') : targets.length + ' objects'));
 }
+// one effect turned the other way round (null: it has no direction to flip)
+function flipEffect(e) {
+  const p = withDefaults(e);
+  switch (e.type) {
+    case 'shadow': return { ...e, x: -p.x, y: -p.y };
+    case 'deboss': return { ...e, style: p.style === 'emboss' ? 'deboss' : 'emboss' };
+    case 'offset': return { ...e, distance: -p.distance };
+  }
+  if (p.fade && p.fade !== 'none') return { ...e, fadeInv: !e.fadeInv };
+  return null;
+}
+// Reverse: 2+ effects run in the opposite order · one effect is flipped (shadow to the other side, emboss ↔ deboss,
+// offset the other way, a fade the other direction)
 function reverseEffects() {
   const targets = fxTargetMode === 'object' && selection.length ? selection : [fxTarget()];
-  let n = 0;
-  for (const T of targets) { const l = effectsOf(T); if (l.length > 1) { T.data.effects = l.slice().reverse(); n++; } }
-  if (!n) return toast('Reverse needs 2 or more effects');
+  let order = 0, flipped = 0, stuck = null;
+  for (const T of targets) {
+    const l = effectsOf(T);
+    if (l.length > 1) { T.data.effects = l.slice().reverse(); order++; }
+    else if (l.length === 1) { const f = flipEffect(l[0]); if (f) { T.data.effects = [f]; flipped++; } else stuck = EFFECTS[l[0].type].name; }
+  }
+  if (!order && !flipped) return toast(stuck ? stuck + ' has no direction to reverse – Reverse flips shadows, emboss/deboss, offsets and fades, or swaps the order of 2+ effects' : 'Add an effect first');
   commit(); refresh();
+  toast(order ? 'Effect order reversed – they now run bottom to top' : 'Effect reversed');
 }
 $('#fxCopy').onclick = () => copyEffects();
 $('#fxPaste').onclick = () => pasteEffects();
@@ -7043,7 +7061,7 @@ $('#fxSec').addEventListener('pointermove', e => { const c = e.target.closest &&
 $('#fxSec').addEventListener('pointerleave', () => { fxHover = null; });
 function updateFxPanel() {
   const T = fxTarget(), isObj = !isLayer(T);
-  { const n = effectsOf(T).length; $('#fxCopy').disabled = !n; $('#fxReverse').disabled = n < 2; $('#fxPaste').disabled = !(fxClip && fxClip.length);
+  { const n = effectsOf(T).length; $('#fxCopy').disabled = !n; $('#fxReverse').disabled = !n; $('#fxPaste').disabled = !(fxClip && fxClip.length);
     $('#fxPaste').textContent = fxClip && fxClip.length ? 'Paste ' + (fxClip.length === 1 ? EFFECTS[fxClip[0].type] ? EFFECTS[fxClip[0].type].name : '' : fxClip.length) : 'Paste'; }
   $('#fxTargetSeg').hidden = !selection.length;
   $$('#fxTargetSeg button').forEach(b => b.classList.toggle('on', b.dataset.fxt === (isObj ? 'object' : 'layer')));
