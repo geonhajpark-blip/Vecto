@@ -5616,6 +5616,21 @@ function vwChains(it) {
   for (const e of list) { if (e.q.j && out.length) out[out.length - 1].push(e); else out.push([e]); }
   return out;
 }
+// the joined stretch around s, if any: its width there on each side, and how far its ends reach
+function vwChainAt(it, s) {
+  if (!it.data.vw) return null;
+  for (const ch of vwChains(it)) {
+    if (ch.length < 2) continue;
+    for (let n = 0; n < ch.length - 1; n++) {
+      const A = ch[n].q, B = ch[n + 1].q;
+      if (s > A.s && s < B.s) {
+        const t = (s - A.s) / (B.s - A.s), e = t * t * (3 - 2 * t), L = x => +(x(A) + (x(B) - x(A)) * e).toFixed(4);
+        return { kl: L(q => vwK(q, 1)), kr: L(q => vwK(q, -1)), r: +((A.r + B.r) / 2).toFixed(5) };
+      }
+    }
+  }
+  return null;
+}
 function vwProfile(it, s, skip, side = 1) {
   const closed = it instanceof Path && it.closed;
   let f = 1;
@@ -5815,6 +5830,9 @@ function widthHit(p) {
 }
 function vwRemove(it, i) {
   if (!it || !it.data.vw || !it.data.vw[i]) return;
+  // removing the first point of a joined stretch: the next one starts the stretch (it doesn't join something before it)
+  const q = it.data.vw[i];
+  if (!q.j) { const nx = it.data.vw.filter(o => o !== q && o.s > q.s).sort((a, b) => a.s - b.s)[0]; if (nx && nx.j) delete nx.j; }
   it.data.vw.splice(i, 1); if (!it.data.vw.length) delete it.data.vw;
   VW.hover = null; commit(); drawOverlay();
 }
@@ -5843,7 +5861,10 @@ Tools.width = {
     let partner = null, onDiamond = false;
     if (e && e.shiftKey && idx >= 0 && h.part === 'c') { partner = it.data.vw[idx]; idx = -1; onDiamond = true; }
     else if (e && e.shiftKey && idx < 0 && VW.last && VW.last.it === it && it.data.vw.includes(VW.last.q)) partner = VW.last.q;
-    if (idx < 0) { it.data.vw.push({ s: +h.s.toFixed(5), kl: 1, kr: 1, r: 0.05 }); idx = it.data.vw.length - 1; isNew = true; }
+    // a new point inside a joined stretch joins it too, starting at the width the stretch has there (nothing jumps)
+    let inChain = null;
+    if (idx < 0 && !(e && e.shiftKey)) inChain = vwChainAt(it, h.s);
+    if (idx < 0) { it.data.vw.push(inChain ? { s: +h.s.toFixed(5), kl: inChain.kl, kr: inChain.kr, r: inChain.r, j: 1 } : { s: +h.s.toFixed(5), kl: 1, kr: 1, r: 0.05 }); idx = it.data.vw.length - 1; isNew = true; }
     const q = it.data.vw[idx];
     if (q.k !== undefined) { if (q.kl === undefined) q.kl = q.k; if (q.kr === undefined) q.kr = q.k; delete q.k; }
     // Shift-click the line: a new width point as wide as the last one you set (each side, and how far it reaches)
@@ -5856,7 +5877,7 @@ Tools.width = {
     }
     // centre ◆: slide along the line · a side handle: that side only (Shift: both) · the line: both sides · Shift: a copy, slid along
     const mode = copied ? 'slide' : h.part === 'c' ? 'slide' : h.part === 'l' || h.part === 'r' ? (e && e.shiftKey ? 'both' : h.part) : 'both';
-    drag = { type: 'width', it, idx, isNew, mode, start: p, moved: false, copied, want, partner, jSet: null };
+    drag = { type: 'width', it, idx, isNew, mode, start: p, moved: false, copied, want, partner, jSet: null, k0: inChain };
     if (copied) vwCopyWidth(drag);
     if (VW.spring) VW.spring.used = true;
     VW.hover = { ...h, wp: idx };
@@ -5877,7 +5898,7 @@ Tools.width = {
       if (drag.mode === 'both') { hw = Math.abs(off); setSide(1, hw); setSide(-1, hw); }
       else { const side = drag.mode === 'l' ? 1 : -1; hw = Math.max(0, off * side); setSide(side, hw); }
       // a new point's swell reaches about three times its width along the line (pinching: as far as the line is wide there now)
-      if (drag.isNew) q.r = +Math.max(0.004, Math.min(0.5, Math.max(10, 3 * 2 * Math.max(hw, base * vwProfile(it, q.s, idx))) / vwLength(it))).toFixed(5);
+      if (drag.isNew && !drag.k0) q.r = +Math.max(0.004, Math.min(0.5, Math.max(10, 3 * 2 * Math.max(hw, base * vwProfile(it, q.s, idx))) / vwLength(it))).toFixed(5);
     }
     VW.hover = { it, s: q.s, wp: idx, part: drag.mode === 'slide' ? 'c' : drag.mode === 'both' ? 'both' : drag.mode, ...vwAt(it, q.s) };
     repaint(); drawOverlay();
@@ -5887,7 +5908,7 @@ Tools.width = {
     const dd = drag, { it, idx, isNew, moved, copied, mode } = drag; drag = null;
     const q = it.data.vw && it.data.vw[idx];
     if (q && isNew && copied && it.data.vw.some(o => o !== q && Math.abs(o.s - q.s) < 1e-4)) { it.data.vw.splice(idx, 1); if (dd.jSet) { dd.jSet.j = dd.jWas; if (!dd.jSet.j) delete dd.jSet.j; } }   // Shift-pressed on a ◆ and let go without dragging
-    else if (q && isNew && !copied && (!moved || (Math.abs(q.kl - 1) < 0.01 && Math.abs(q.kr - 1) < 0.01))) it.data.vw.splice(idx, 1);   // a plain click adds nothing
+    else if (q && isNew && !copied && (!moved || (Math.abs(q.kl - (dd.k0 ? dd.k0.kl : 1)) < 0.01 && Math.abs(q.kr - (dd.k0 ? dd.k0.kr : 1)) < 0.01))) it.data.vw.splice(idx, 1);   // a plain click adds nothing
     // remember this width, for Shift-click
     if (q && it.data.vw && it.data.vw.includes(q) && (moved || copied) && mode !== 'slide') {
       const sc = Math.hypot(it.globalMatrix.a, it.globalMatrix.b) || 1;
