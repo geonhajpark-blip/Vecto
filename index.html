@@ -1659,6 +1659,27 @@ const allObjects = () => layers().flatMap(l => l.children);
 function layerOf(item) { const t = topLevel(item); return t ? t.parent : null; }
 const layerUsable = L => !!L && L.visible && !L.locked;
 const selectable = i => i.visible && !i.locked && layerUsable(i.parent) && !(MIRROR.on && isMirrorTwin(i));
+// clicking something you can't pick: say why (locked, or on a locked or hidden layer), and how to unlock it
+let lockedHintAt = 0;
+function lockedHint(p) {
+  // paper skips locked things when hit testing: test each locked one on its own, top first
+  const cands = layers().filter(L => L.visible).flatMap(L => L.children.filter(t => t.visible && (t.locked || L.locked)));
+  let t = null;
+  for (let k = cands.length - 1; k >= 0 && !t; k--) {
+    const c = cands[k], L = c.parent, was = [c.locked, L.locked];
+    c.locked = false; L.locked = false;
+    try { if (c.hitTest(p, { fill: true, stroke: true, tolerance: 4 / view.zoom })) t = c; } finally { c.locked = was[0]; L.locked = was[1]; }
+  }
+  if (!t) return;
+  const L = t.parent, nm = t.name || 'This object';
+  if (Date.now() - lockedHintAt < 600) {   // second click straight after: unlock it
+    if (t.locked) t.locked = false; else if (L && L.locked) L.locked = false;
+    selection = [t]; drag = null; marquee = null; commit(); refresh();
+    return toast(nm + ' unlocked');
+  }
+  lockedHintAt = Date.now();
+  toast(t.locked ? nm + ' is locked, so it can’t be moved – double-click it (or click the 🔒 next to it in Layers) to unlock' : nm + ' is on a locked layer (' + (L.name || 'layer') + ') – double-click it (or click the layer’s 🔒) to unlock');
+}
 const colorOf = () => ACC;   // selection outlines are always the one accent colour
 function makeLayer(name) {
   const g = new Group({ insert: false });
@@ -2456,6 +2477,7 @@ const Tools = {
         if (!e.shiftKey) selection = [];
         drag = { type: 'marquee', start: p, base: selection.slice() };
         marquee = new Rectangle(p, p);
+        lockedHint(p);
       }
       refreshPanels();
     },
