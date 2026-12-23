@@ -1275,6 +1275,7 @@
         <button class="ib pf" data-pf="crop" title="Crop — clip lower shapes to the top shape"><svg viewBox="0 0 22 22"><rect x="2.5" y="2.5" width="11" height="11" fill="none" stroke="currentColor" stroke-opacity=".4" stroke-dasharray="2 1.5"/><rect x="8.5" y="8.5" width="11" height="11" fill="none" stroke="currentColor" stroke-opacity=".4"/><rect x="8" y="8" width="6" height="6" fill="currentColor"/></svg></button>
         <button class="ib pf" data-pf="minusBack" title="Minus Back — cut the back shapes out of the front one"><svg viewBox="0 0 22 22"><rect x="2.5" y="2.5" width="11" height="11" fill="none" stroke="currentColor" stroke-opacity=".4" stroke-dasharray="2 1.5"/><path d="M14 8H20V20H8V14H14Z" fill="currentColor"/></svg></button>
       </div>
+      <div class="row" style="margin-top:6px"><label class="lbl" title="For lines (strokes)">Lines</label><button class="btn mini" id="pfJoin" style="flex:1;justify-content:center" title="Connect the selected lines end to end into one line you can keep editing (⌘J) — ends that touch become one point, gaps get a straight piece; a single line closes up">Join ends</button><button class="btn mini" id="pfLineShape" style="flex:1;justify-content:center" title="Turn the selected lines into filled shapes (⇧⌘O). Tip: the Pathfinder buttons above work on lines too — Unite merges crossing lines into one shape">→ Shape</button></div>
     </section>
 
     <section id="maskSec">
@@ -4269,6 +4270,16 @@ function pathfinder(op) {
   if (items.length < 2) return toast(selection.some(i => i instanceof Group) ? 'Ungroup first (⇧⌘G)' : 'Select 2+ shapes');
   items = vectorizeForPathfinder(items).sort(byIndex);
   if (items.length < 2) return toast('Select 2+ shapes');
+  // lines (a stroke with no fill) take part as the shape their stroke covers, Width-tool bulges included
+  const isLine = i => (i instanceof paper.Path || i instanceof paper.CompoundPath) && i.strokeColor && i.strokeWidth > 0 && (!i.fillColor || i.fillColor.alpha === 0 || (i instanceof paper.Path && !i.closed));
+  if (items.some(isLine)) {
+    items = items.map(i => {
+      if (!isLine(i)) return i;
+      const [v] = strokeToShape([i]);
+      selection = selection.map(x => x === i ? v : x);
+      return v;
+    }).filter(i => isPathItem(i)).sort(byIndex);
+  }
   const g = items.map(closedGeo);
   const n = items.length, top = items[n - 1], bottom = items[0];
   let out = []; // [geometry, styleSource]
@@ -5013,6 +5024,8 @@ $('#strokeColor').addEventListener('input', e => !suppress && setStroke(e.target
 $('#strokeColor').addEventListener('change', e => !suppress && setStroke(e.target.value, false));
 const validHex = v => { v = v.trim(); if (!v.startsWith('#')) v = '#' + v; return /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v) ? new paper.Color(v).toCSS(true) : null; };
 $('#strokeShape').addEventListener('click', () => strokeShapeCmd());
+$('#pfJoin').addEventListener('click', () => joinPoints());
+$('#pfLineShape').addEventListener('click', () => strokeShapeCmd());
 $('#fillHex').addEventListener('change', e => { const h = validHex(e.target.value); h ? setFill(h) : syncColorInputs(); });
 $('#strokeHex').addEventListener('change', e => { const h = validHex(e.target.value); h ? setStroke(h) : syncColorInputs(); });
 $('#fillNone').addEventListener('change', e => {
