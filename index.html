@@ -6542,7 +6542,7 @@ const EFFECTS = {
       { k: 'radius', label: 'Radius', min: 0, max: 100, step: 0.5, def: 12, unit: 'px' },
       { k: 'edge', label: 'Edge', type: 'select', options: [['inside', 'Inside the edge'], ['center', 'Across the edge']], def: 'inside' },
     ],
-    pad: p => p.edge === 'center' ? p.radius * 1.5 + 2 : 2,
+    pad: p => p.radius * 1.5 + 2,   // room to fade into (the blur needs empty space around the edge)
     // soft edges: the shape fades out towards its outline (inside), or fades across it (half in, half out)
     run(c, p, { s }) {
       const r = p.radius * s; if (r < 0.5) return c;
@@ -6905,6 +6905,9 @@ const liveEffects = it => effectsOf(it).filter(e => e.on !== false).map(withDefa
 const isDistorter = it => !!(it && it.data && it.data.distorter);
 const padOf = list => list.reduce((a, e) => a + EFFECTS[e.type].pad(e), 2);
 function runChain(list, c, env) {
+  // Feather softens the finished result: effects listed after it (roughen, ink, outline…) get their edges softened too
+  const fi = list.findIndex(e => e.type === 'feather');
+  if (fi >= 0 && fi < list.length - 1) list = [...list.slice(0, fi), ...list.slice(fi + 1), list[fi]];
   for (const e of list) {
     try {
       const out = EFFECTS[e.type].run(c, e, { ...env, seed: e.seed | 0 });
