@@ -1187,7 +1187,8 @@
         <button class="ib" id="fxShield" style="width:26px;flex:none" title="Protect an area: draw a shape, and everything under it shows WITHOUT effects (pick which effects in its card · Feather softens its edge)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M8.5 12.5l2.4 2.4 4.6-5"/></svg></button></div>
       <div class="row" id="fxDistRow" style="margin-bottom:2px"><label class="chk" title="Hide this shape and apply its effects to the things above or below it, inside its outline"><input type="checkbox" id="fxDist">Invisible · affects</label>
         <select id="fxDistDir" title="Which things the invisible shape's effects apply to" style="width:auto;flex:none"><option value="below">below</option><option value="above">above</option></select>
-        <label class="chk" id="fxDistInvWrap" title="Affect everything OUTSIDE the outline instead"><input type="checkbox" id="fxDistInv">Invert</label></div>
+        <label class="chk" id="fxDistInvWrap" title="Affect everything OUTSIDE the outline instead"><input type="checkbox" id="fxDistInv">Invert</label>
+        <label class="chk" id="fxDistAllWrap" title="Off: it only affects things in its own layer · On: it also affects the layers under (or over) it"><input type="checkbox" id="fxDistAll">All layers</label></div>
       <div class="row" id="fxKoRow" style="margin-bottom:2px"><label class="chk" title="This shape erases everything behind it, inside its outline"><input type="checkbox" id="fxKo">Knockout · erase behind</label></div>
       <div class="row" id="fxKoOpts"><select id="fxKoScope" title="What it erases"><option value="all">All layers below</option><option value="layer">This layer only</option></select>
         <label class="chk" title="Erase everything OUTSIDE the shape instead (works like a clipping mask)"><input type="checkbox" id="fxKoInv">Invert</label></div>
@@ -7022,13 +7023,14 @@ function withoutGrain(R, s, maxPx, filter, strip = e => e.type === 'grain') {
 }
 // The scene up to stacking position upTo, with the invisible shapes below that position already applied (each one only
 // sees what's under it, and so does the one stacked over it: a blur over a grain remover blurs the clean result)
-function sceneUpTo(R, s, upTo, maxPx, base, strip) {
+function sceneUpTo(R, s, upTo, maxPx, base, strip, only) {
   const order = allObjects();
-  const c = base || drawScene(R, s, it => !isLayer(it.parent) || order.indexOf(it) <= upTo);
+  const c = base || drawScene(R, s, it => it !== bgLayer && (!isLayer(it.parent) || (order.indexOf(it) <= upTo && (!only || it.parent === only))) || (it === bgLayer && !only));
   const ctx = c.getContext('2d');
   for (let k = 0; k < upTo; k++) {
     const D = order[k];
     if (!isDistorter(D) || !D.visible || !D.parent.visible) continue;
+    if (only && D.parent !== only) continue;
     // a protected area above takes these effects off too: leave them out of the invisible shapes under it
     const list = liveEffects(D).filter(e => !(strip && strip(e))); if (!list.length) continue;
     if (strip && !list.some(e => e.type !== 'feather')) continue;
@@ -7084,9 +7086,31 @@ function renderDistorter(E, list, s, clip, maxPx, limit = Infinity, outer = null
   // a protected area over this one also takes its effects off what this one shows
   const strip = outer && gone.size ? e => own(e) || outer(e) : outer || own;
   const stripping = removing || !!outer;
-  const base = sceneUpTo(R, s, idx, maxPx, stripping ? withoutGrain(R, s, maxPx, belowF, strip) : null, stripping ? strip : null);
-  const under = below ? runChain(list, base, { R, s, G: E.bounds }) : base;
-  const over = below ? drawScene(R, s, aboveF) : runChain(list, drawScene(R, s, aboveF), { R, s, G: E.bounds });
+  // unless 'All layers' is on, it only affects the things in its own layer: other layers show through unchanged
+  const lay = E.data.distorterAll ? null : (isLayer(E.parent) ? E.parent : null);
+  let under, over;
+  if (lay) {
+    const kids = order.filter(o => o.parent === lay), first = order.indexOf(kids[0]), last = order.indexOf(kids[kids.length - 1]);
+    const bottom = first === 0;   // the lowest layer also takes the artboard's paper colour along (as before)
+    const sameF = it => it === bgLayer ? bottom : (!isLayer(it.parent) || (it.parent === lay && order.indexOf(it) <= idx));
+    const sameAboveF = it => it !== bgLayer && (!isLayer(it.parent) || (it.parent === lay && order.indexOf(it) > idx && order.indexOf(it) <= limit));
+    const upperF = it => it !== bgLayer && (!isLayer(it.parent) || (order.indexOf(it) > last && order.indexOf(it) <= limit));
+    under = bottom ? mkCanvas(Math.ceil(R.width * s), Math.ceil(R.height * s)) : sceneUpTo(R, s, first - 1, maxPx);   // the layers underneath, as they are
+    const own = sceneUpTo(R, s, idx, maxPx, stripping ? withoutGrain(R, s, maxPx, sameF, strip) : drawScene(R, s, sameF), stripping ? strip : null, lay);
+    const uc = under.getContext('2d');
+    if (below) {
+      uc.drawImage(runChain(list, own, { R, s, G: E.bounds }), 0, 0);
+      uc.drawImage(drawScene(R, s, sameAboveF), 0, 0);
+    } else {
+      uc.drawImage(own, 0, 0);
+      uc.drawImage(runChain(list, drawScene(R, s, sameAboveF), { R, s, G: E.bounds }), 0, 0);
+    }
+    over = drawScene(R, s, upperF);   // the layers over it, as they are
+  } else {
+    const base = sceneUpTo(R, s, idx, maxPx, stripping ? withoutGrain(R, s, maxPx, belowF, strip) : null, stripping ? strip : null);
+    under = below ? runChain(list, base, { R, s, G: E.bounds }) : base;
+    over = below ? drawScene(R, s, aboveF) : runChain(list, drawScene(R, s, aboveF), { R, s, G: E.bounds });
+  }
   const ctx = under.getContext('2d');
   ctx.drawImage(over, 0, 0);
   const pd = E instanceof paper.PathItem ? E.pathData : `M${E.bounds.x} ${E.bounds.y}h${E.bounds.width}v${E.bounds.height}h${-E.bounds.width}z`;
@@ -7303,6 +7327,7 @@ function updateFxPanel() {
   $('#fxDistInvWrap').hidden = !isDistorter(T);
   $('#fxDistDir').hidden = !isDistorter(T); $('#fxDistDir').value = isDistorter(T) ? (T.data.distorterBelow ? 'below' : 'above') : $('#fxDistDir').value;
   $('#fxDistInv').checked = !!T.data.distorterInvert;
+  $('#fxDistAllWrap').hidden = !isDistorter(T); $('#fxDistAll').checked = !!T.data.distorterAll;
   const ko = !isLayer(T) && T.data.knockout;
   $('#fxKoRow').hidden = !isObj;
   $('#fxKo').checked = !!ko;
@@ -8512,6 +8537,7 @@ $('#fxKo').addEventListener('change', e => {
 });
 $('#fxKoScope').addEventListener('change', e => { selection.forEach(it => { if (it.data.knockout) it.data.knockout = { ...it.data.knockout, scope: e.target.value }; }); commit(); });
 $('#fxKoInv').addEventListener('change', e => { selection.forEach(it => { if (it.data.knockout) it.data.knockout = { ...it.data.knockout, invert: e.target.checked }; }); commit(); });
+$('#fxDistAll').addEventListener('change', e => { selection.forEach(it => { if (isDistorter(it)) { if (e.target.checked) it.data.distorterAll = true; else delete it.data.distorterAll; } }); commit(); });
 $('#fxDistInv').addEventListener('change', e => { selection.forEach(it => { if (isDistorter(it)) { if (e.target.checked) it.data.distorterInvert = true; else delete it.data.distorterInvert; } }); commit(); });
 
 // ---------- Images (paste / drop / place) ----------
