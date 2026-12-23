@@ -1191,8 +1191,8 @@
         <label class="chk" title="Erase everything OUTSIDE the shape instead (works like a clipping mask)"><input type="checkbox" id="fxKoInv">Invert</label></div>
       <div id="fxStack"></div>
       <div class="row fx-expand" id="fxExpandRow" hidden>
-        <span class="lbl" title="Make the effects permanent">Expand</span>
-        <button class="btn mini" id="fxExpShape" title="Trace the result into a vector shape you can use with Pathfinder">→ Shape</button>
+        <span class="lbl" title="Make it a shape (effects are baked in)">Expand</span>
+        <button class="btn mini" id="fxExpShape" title="Make it a shape: lines become their outline, text becomes letter shapes, images and effects are traced (works with Pathfinder)">→ Shape</button>
         <button class="btn mini" id="fxExpImage" title="Bake the exact look into an image">→ Image</button>
       </div>
     </section>
@@ -6990,7 +6990,10 @@ function updateFxPanel() {
   const canExpand = isLayer(T) ? liveEffects(T).length > 0
     : isDistorter(T) ? liveEffects(T).length > 0
     : (selection.length ? selection : [T]).some(o => !isDistorter(o) && liveEffects(o).length);
-  $('#fxExpandRow').hidden = !canExpand;
+  // → Shape also works without effects: lines, text and images become shapes too
+  const shapeable = !isLayer(T) && !isDistorter(T) && selection.some(o => isText(o) || o instanceof paper.Raster || strokeTargets([o]).length);
+  $('#fxExpandRow').hidden = !canExpand && !shapeable;
+  $('#fxExpImage').hidden = !canExpand;
   const stack = $('#fxStack');
   stack.innerHTML = '';
   for (const e of effectsOf(T)) stack.appendChild(effectCard(T, e));
@@ -7355,7 +7358,25 @@ function expandEffects(mode) {
   openEffect = null;
   commit();
 }
-$('#fxExpShape').onclick = () => expandEffects('shape');
+$('#fxExpShape').onclick = () => makeShapeCmd();
+// one button for "make this a shape": effects are traced into the shape, otherwise text becomes letter outlines,
+// lines their stroke outline, and images their traced silhouette
+async function makeShapeCmd() {
+  if (builder.active) return;
+  const T = fxTarget();
+  if (isLayer(T) || isDistorter(T) || selection.some(o => !isDistorter(o) && liveEffects(o).length)) return expandEffects('shape');
+  if (!selection.length) return toast('Select something to turn into a shape');
+  const texts = selection.filter(isText), imgs = selection.filter(o => o instanceof paper.Raster);
+  if (texts.length && texts.length === selection.length) return $('#txtShape').onclick();
+  if (texts.length) { if (textEdit) finishTextEdit(); const out = await textToShapes(texts); selection = selection.filter(o => o.parent).concat(out); }
+  if (imgs.length) {
+    const made = vectorizeForPathfinder(imgs);
+    selection = selection.filter(o => o.parent).concat(made.filter(m => !selection.includes(m)));
+  }
+  if (strokeTargets(selection).length) return strokeShapeCmd();
+  if (texts.length || imgs.length) { commit(); refresh(); return toast('Turned into a shape'); }
+  toast('This is already a shape – add an effect first to bake it in, or use Pathfinder to combine shapes');
+}
 $('#fxExpImage').onclick = () => expandEffects('image');
 
 // ---------- Image adjustments (black & white, colour key) ----------
