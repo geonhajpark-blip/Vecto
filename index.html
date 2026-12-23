@@ -2090,6 +2090,12 @@ function drawOverlay() {
     if (drag && drag.type === 'textbox' && drag.cur) new Path.Rectangle({ rectangle: new Rectangle(drag.start, drag.cur), strokeColor: ACC, strokeWidth: zz, dashArray: [5 * zz, 4 * zz] });
   }
 
+  if (typeof FXLINE !== 'undefined' && FXLINE) {   // feather direction being dragged
+    const [a, b] = FXLINE;
+    new Path.Line({ from: a, to: b, strokeColor: ACC, strokeWidth: 1.5 * zz, parent: uiLayer });
+    new Path.Circle({ center: a, radius: 5 * zz, fillColor: '#fff', strokeColor: ACC, strokeWidth: 1.5 * zz, parent: uiLayer });
+    new Path.Circle({ center: b, radius: 5 * zz, fillColor: 'rgba(255,255,255,0.2)', strokeColor: ACC, strokeWidth: 1.5 * zz, dashArray: [2 * zz, 2 * zz], parent: uiLayer });
+  }
   if (marquee) {
     new Path.Rectangle({ rectangle: marquee, strokeColor: ACC, strokeWidth: zz, dashArray: [4 * zz, 3 * zz], fillColor: new paper.Color(0.31, 0.49, 1, 0.08) });
   }
@@ -6549,14 +6555,40 @@ const EFFECTS = {
   feather: {
     name: 'Feather',
     params: [
-      { k: 'radius', label: 'Radius', min: 0, max: 100, step: 0.5, def: 12, unit: 'px' },
-      { k: 'edge', label: 'Edge', type: 'select', options: [['inside', 'Inside the edge'], ['center', 'Across the edge']], def: 'inside' },
+      { k: 'kind', label: 'Type', type: 'select', options: [['edge', 'Edge (soft outline)'], ['linear', 'Linear (like a gradient)'], ['radial', 'Radial (from a centre)']], def: 'edge' },
+      { k: 'radius', label: 'Radius', min: 0, max: 100, step: 0.5, def: 12, unit: 'px', when: p => p.kind === 'edge' },
+      { k: 'edge', label: 'Edge', type: 'select', options: [['inside', 'Inside the edge'], ['center', 'Across the edge']], def: 'inside', when: p => p.kind === 'edge' },
+      { k: 'drag', label: 'Direction', type: 'button', text: 'Drag on canvas', tip: 'Drag across the shape: it is fully there where you press and fades out to where you let go', when: p => p.kind !== 'edge' },
+      { k: 'angle', label: 'Angle', min: 0, max: 360, step: 1, def: 0, unit: '°', when: p => p.kind === 'linear' },
+      { k: 'start', label: 'Solid until', min: -50, max: 150, def: 30, unit: '%', when: p => p.kind !== 'edge' },
+      { k: 'end', label: 'Gone at', min: -50, max: 150, def: 100, unit: '%', when: p => p.kind !== 'edge' },
+      { k: 'cx', label: 'cx', type: 'hidden', def: 50 }, { k: 'cy', label: 'cy', type: 'hidden', def: 50 },
     ],
-    pad: p => p.radius * 1.5 + 2,   // room to fade into (the blur needs empty space around the edge)
-    // soft edges: the shape fades out towards its outline (inside), or fades across it (half in, half out)
-    run(c, p, { s }) {
-      const r = p.radius * s; if (r < 0.5) return c;
+    pad: p => p.kind === 'edge' ? p.radius * 1.5 + 2 : 2,   // room to fade into (the blur needs empty space around the edge)
+    // soft edges: the shape fades out towards its outline (inside) or across it · linear / radial: it fades out in a
+    // direction, like a gradient from solid to see-through (start/end in % across the shape, swap them to reverse)
+    run(c, p, { s, R, G }) {
       const W = c.width, H = c.height;
+      if (p.kind === 'linear' || p.kind === 'radial') {
+        const img = pixels(c), d = img.data, B = G && G.width ? G : R;
+        const a = (p.angle || 0) * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a);
+        const cs = [B.topLeft, B.topRight, B.bottomLeft, B.bottomRight].map(q => q.x * dx + q.y * dy);
+        const mn = Math.min(...cs), span = Math.max(...cs) - mn || 1;
+        const cx = B.x + B.width * p.cx / 100, cy = B.y + B.height * p.cy / 100, rad = Math.hypot(B.width, B.height) / 2 || 1;
+        const s0 = p.start / 100, s1 = p.end / 100, den = (s1 - s0) || 1e-6;
+        for (let y = 0; y < H; y++) {
+          const py = R.y + (y + 0.5) / s;
+          for (let x = 0; x < W; x++) {
+            const i = (y * W + x) * 4; if (!d[i + 3]) continue;
+            const px = R.x + (x + 0.5) / s;
+            const u = p.kind === 'linear' ? (px * dx + py * dy - mn) / span : Math.hypot(px - cx, py - cy) / rad;
+            const t = Math.max(0, Math.min(1, (u - s0) / den));
+            d[i + 3] = d[i + 3] * (1 - t * t * (3 - 2 * t));
+          }
+        }
+        return toCanvas(img);
+      }
+      const r = p.radius * s; if (r < 0.5) return c;
       const img = pixels(c), d = img.data;
       const ba = pixels(blurCanvas(silhouette(c, '#000000'), p.edge === 'center' ? r / 2 : r)).data;
       if (p.edge === 'center') {
@@ -6571,6 +6603,7 @@ const EFFECTS = {
       return toCanvas(img);
     }
   },
+
   sharpen: {
     name: 'Sharpen',
     params: [
@@ -7021,11 +7054,11 @@ function renderDistorter(E, list, s, clip, maxPx, limit = Infinity) {
   const ctx = under.getContext('2d');
   ctx.drawImage(over, 0, 0);
   const pd = E instanceof paper.PathItem ? E.pathData : `M${E.bounds.x} ${E.bounds.y}h${E.bounds.width}v${E.bounds.height}h${-E.bounds.width}z`;
-  if (fth && fth.radius * s >= 0.5) {
+  if (fth && (fth.kind === 'linear' || fth.kind === 'radial' || fth.radius * s >= 0.5)) {
     const m = mkCanvas(under.width, under.height), mc = m.getContext('2d');
     mc.setTransform(s, 0, 0, s, -R.x * s, -R.y * s); mc.fillStyle = '#000';
     mc.fill(new Path2D(pd), E.fillRule === 'evenodd' ? 'evenodd' : 'nonzero');
-    const soft = EFFECTS.feather.run(m, fth, { s });
+    const soft = EFFECTS.feather.run(m, fth, { s, R, G: E.bounds });
     ctx.globalCompositeOperation = inv ? 'destination-out' : 'destination-in';
     ctx.drawImage(soft, 0, 0);
     return { canvas: under, rect: R };
@@ -7181,6 +7214,33 @@ $('#fxPaste').onclick = () => pasteEffects();
 $('#fxReverse').onclick = () => reverseEffects();
 $('#fxSec').addEventListener('pointermove', e => { const c = e.target.closest && e.target.closest('.fxc'); fxHover = { card: c ? c.dataset.fx : null }; });
 $('#fxSec').addEventListener('pointerleave', () => { fxHover = null; });
+// Feather direction picked by dragging on the canvas (like the gradient tool)
+var fxPick = null;
+function fxPickSet(a, b, live) {
+  const { T, id, kind } = fxPick; const e0 = effectsOf(T).find(x => x.id === id); if (!e0) return;
+  const G = T.bounds, d = b.subtract(a);
+  let upd;
+  if (kind === 'radial') {
+    const rad = Math.hypot(G.width, G.height) / 2 || 1;
+    upd = { cx: +((a.x - G.x) / G.width * 100).toFixed(1), cy: +((a.y - G.y) / G.height * 100).toFixed(1), start: 0, end: Math.round(d.length / rad * 100) };
+  } else {
+    const ang = (Math.atan2(d.y, d.x) * 180 / Math.PI + 360) % 360, r = ang * Math.PI / 180, dx = Math.cos(r), dy = Math.sin(r);
+    const cs = [G.topLeft, G.topRight, G.bottomLeft, G.bottomRight].map(q => q.x * dx + q.y * dy), mn = Math.min(...cs), span = Math.max(...cs) - mn || 1;
+    upd = { angle: Math.round(ang), start: Math.round((a.x * dx + a.y * dy - mn) / span * 100), end: Math.round((b.x * dx + b.y * dy - mn) / span * 100) };
+  }
+  setEffects(T, effectsOf(T).map(x => x.id === id ? { ...x, ...upd } : x), live);
+}
+canvas.addEventListener('pointerdown', ev => {
+  if (!fxPick || ev.button !== 0) return;
+  ev.preventDefault(); ev.stopImmediatePropagation();
+  const r = canvas.getBoundingClientRect(), at = q => view.viewToProject(new Point(q.clientX - r.left, q.clientY - r.top));
+  const a = at(ev);
+  const mv = q => { const b = at(q); if (b.getDistance(a) * view.zoom > 3) fxPickSet(a, b, true); FXLINE = [a, b]; drawOverlay(); };
+  const up = q => { window.removeEventListener('pointermove', mv, true); window.removeEventListener('pointerup', up, true); const b = at(q); FXLINE = null;
+    if (b.getDistance(a) * view.zoom > 3) fxPickSet(a, b, false); fxPick = null; updateFxPanel(); drawOverlay(); };
+  window.addEventListener('pointermove', mv, true); window.addEventListener('pointerup', up, true);
+}, true);
+var FXLINE = null;
 function updateFxPanel() {
   const T = fxTarget(), isObj = !isLayer(T);
   { const n = effectsOf(T).length; $('#fxCopy').disabled = !n; $('#fxReverse').disabled = !n; $('#fxPaste').disabled = !(fxClip && fxClip.length);
@@ -7271,6 +7331,7 @@ function effectCard(T, e) {
   if (p.mix == null) p.mix = 100;
   for (const d of def.params.some(x => x.k === 'opacity') ? def.params : [...def.params, MIX]) {
     if (d.when && !d.when(p)) continue;
+    if (d.type === 'hidden') continue;
     const row = document.createElement('div');
     row.className = 'row';
     row.innerHTML = `<label class="lbl">${d.label}</label>`;
@@ -7292,6 +7353,11 @@ function effectCard(T, e) {
       sel.title = 'The shape to stamp into — tip: you can also select it on the canvas, then come back here';
       sel.onchange = () => set(d.k, sel.value);
       row.appendChild(sel);
+    } else if (d.type === 'button') {
+      const bt = document.createElement('button'); bt.className = 'btn mini' + (fxPick && fxPick.id === e.id ? ' primary' : ''); bt.style.flex = '1'; bt.style.justifyContent = 'center';
+      bt.textContent = fxPick && fxPick.id === e.id ? 'Drag across the shape…' : d.text; bt.title = d.tip || '';
+      bt.onclick = () => { fxPick = fxPick && fxPick.id === e.id ? null : { T, id: e.id, kind: p.kind }; updateFxPanel(); if (fxPick) toast('Drag across the shape: solid where you press, gone where you let go'); };
+      row.appendChild(bt);
     } else if (d.type === 'select') {
       const sel = document.createElement('select');
       for (const [v, n] of d.options) sel.add(new Option(n, v, false, v === p[d.k]));
