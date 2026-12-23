@@ -1183,7 +1183,8 @@
       <h3>Effects <small id="fxTargetName"></small><button class="lp-ic" id="fxMore" title="More: invisible distorter, knockout"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button></h3>
       <div class="seg sm" id="fxTargetSeg" hidden><button data-fxt="object">Object</button><button data-fxt="layer">Layer</button></div>
       <div class="row"><select id="fxAdd"><option value="">+ Add effect</option></select>
-        <button class="ib" id="fxDraw" style="width:26px;flex:none" title="Draw an invisible shape: its effects apply to the things below it (or above it: pick in the Invisible row)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8" stroke-dasharray="3 2.5"/></svg></button></div>
+        <button class="ib" id="fxDraw" style="width:26px;flex:none" title="Draw an invisible shape: its effects apply to the things below it (or above it: pick in the Invisible row)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8" stroke-dasharray="3 2.5"/></svg></button>
+        <button class="ib" id="fxShield" style="width:26px;flex:none" title="Protect an area: draw a shape, and everything under it shows WITHOUT effects (pick which effects in its card · Feather softens its edge)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M8.5 12.5l2.4 2.4 4.6-5"/></svg></button></div>
       <div class="row" id="fxDistRow" style="margin-bottom:2px"><label class="chk" title="Hide this shape and apply its effects to the things above or below it, inside its outline"><input type="checkbox" id="fxDist">Invisible · affects</label>
         <select id="fxDistDir" title="Which things the invisible shape's effects apply to" style="width:auto;flex:none"><option value="below">below</option><option value="above">above</option></select>
         <label class="chk" id="fxDistInvWrap" title="Affect everything OUTSIDE the outline instead"><input type="checkbox" id="fxDistInv">Invert</label></div>
@@ -6536,6 +6537,15 @@ const EFFECTS = {
     pad: p => p.radius * 3 + 2,
     run: (c, p, { s }) => blurCanvas(c, p.radius * s)
   },
+  clear: {
+    name: 'Remove effects',
+    params: [
+      { k: 'which', label: 'Remove', type: 'select', options: [['all', 'All effects'], ['grain', 'Grain'], ['blur', 'Blur'], ['sharpen', 'Sharpen'], ['roughen', 'Roughen'], ['halftone', 'Halftone'], ['ink', 'Ink spill'], ['glow', 'Glow'], ['shadow', 'Drop shadow'], ['pixelate', 'Pixelate'], ['posterize', 'Posterize'], ['invert', 'Invert']], def: 'all' },
+    ],
+    pad: () => 0,
+    // only does something on an invisible shape (affecting below): the things under it show without these effects
+    run: c => c
+  },
   feather: {
     name: 'Feather',
     params: [
@@ -6952,12 +6962,12 @@ function belowGetter(E, R, s, layerOnly) {
 }
 // distorter: effects applied to what is stacked above it, inside its outline
 // the scene inside R with every object's and layer's grain left out (their other effects stay)
-function withoutGrain(R, s, maxPx, filter) {
+function withoutGrain(R, s, maxPx, filter, strip = e => e.type === 'grain') {
   const swapped = [];
   for (const it of [...allObjects(), ...layers()]) {
     if (!it.__fxOut || !it.visible || !it.strokeBounds.intersects(R)) continue;
-    const all = liveEffects(it); if (!all.some(e => e.type === 'grain')) continue;
-    const rest = all.filter(e => e.type !== 'grain');
+    const all = liveEffects(it); if (!all.some(strip)) continue;
+    const rest = all.filter(e => !strip(e));
     let out = null;
     if (rest.length) { try { out = renderTarget(it, rest, s, R, maxPx); } catch (e) { console.warn(e); } }
     swapped.push([it, it.__fxOut]);
@@ -6999,9 +7009,13 @@ function renderDistorter(E, list, s, clip, maxPx, limit = Infinity) {
   // a reversed grain takes the grain OFF what's under it: those things are drawn again here without their grain
   const fth = list.find(e => e.type === 'feather');   // on an invisible shape, Feather softens the edge of the area it affects
   if (fth) list = list.filter(e => e.type !== 'feather');
-  const removing = below && list.some(e => e.type === 'grain' && e.remove);
-  if (removing) list = list.filter(e => !(e.type === 'grain' && e.remove));
-  const base = sceneUpTo(R, s, idx, maxPx, removing ? withoutGrain(R, s, maxPx, belowF) : null);
+  // reversed grain / Remove effects: the things under it are drawn again without those effects
+  const gone = new Set(list.filter(e => e.type === 'clear').map(e => e.which || 'all'));
+  if (list.some(e => e.type === 'grain' && e.remove)) gone.add('grain');
+  const removing = below && gone.size > 0;
+  list = list.filter(e => e.type !== 'clear' && !(e.type === 'grain' && e.remove));
+  const strip = gone.has('all') ? () => true : e => gone.has(e.type);
+  const base = sceneUpTo(R, s, idx, maxPx, removing ? withoutGrain(R, s, maxPx, belowF, strip) : null);
   const under = below ? runChain(list, base, { R, s, G: E.bounds }) : base;
   const over = below ? drawScene(R, s, aboveF) : runChain(list, drawScene(R, s, aboveF), { R, s, G: E.bounds });
   const ctx = under.getContext('2d');
@@ -7184,7 +7198,7 @@ function updateFxPanel() {
   $('#fxKo').checked = !!ko;
   $('#fxKoOpts').hidden = !ko;
   if (ko) { $('#fxKoScope').value = ko.scope || 'all'; $('#fxKoInv').checked = !!ko.invert; }
-  $('#fxDraw').classList.toggle('on', distorterArmed);
+  $('#fxDraw').classList.toggle('on', distorterArmed && !shieldArmed); $('#fxShield').classList.toggle('on', distorterArmed && shieldArmed);
   const canExpand = isLayer(T) ? liveEffects(T).length > 0
     : isDistorter(T) ? liveEffects(T).length > 0
     : (selection.length ? selection : [T]).some(o => !isDistorter(o) && liveEffects(o).length);
@@ -7328,11 +7342,21 @@ function makeDistorter(it) {
   if (!it.fillColor && isPathItem(it)) it.fillColor = '#000000'; // an inside you can click
   if (/^(Rectangle|Ellipse|Polygon|Star|Path|Line) \d+$/.test(it.name || '')) it.name = nameFor('Distorter');
 }
-function armDistorter(on) { distorterArmed = on; $('#fxDraw').classList.toggle('on', on); }
+let shieldArmed = false;
+function armDistorter(on, shield = false) { distorterArmed = on; shieldArmed = on && shield; $('#fxDraw').classList.toggle('on', on && !shield); $('#fxShield').classList.toggle('on', on && shield); }
 // called when a shape tool or the pen finishes a new shape
 function onShapeCreated(it) {
   if (!distorterArmed || !it) return;
+  const shield = shieldArmed;
   armDistorter(false);
+  if (shield) {   // a protected area: an invisible shape that takes the effects off what's under it
+    it.data.effects = [{ id: newId(), type: 'clear', on: true, which: 'all' }];
+    makeDistorter(it); it.data.distorterBelow = true;
+    if (/^(Distorter|Rectangle|Ellipse|Polygon|Star|Path|Line)( \d+)?$/.test(it.name || '')) it.name = nameFor('No effects');
+    fxTargetMode = 'object'; openEffect = it.data.effects[0].id;
+    toast('Everything under this shape now shows without effects – pick which effects in its card, add Feather for a soft edge');
+    return;
+  }
   makeDistorter(it);
   // affecting what's below: it stays on top where it was drawn · affecting what's above: it goes to the bottom of its layer
   if ($('#fxDistDir').value === 'below') it.data.distorterBelow = true; else it.sendToBack();
@@ -7350,6 +7374,14 @@ $('#fxDistDir').addEventListener('change', e => {
   targets.forEach(it => { if (e.target.value === 'below') it.data.distorterBelow = true; else delete it.data.distorterBelow; });
   if (targets.length) commit();
 });
+$('#fxShield').onclick = () => {
+  if (builder.active) return;
+  if (distorterArmed && shieldArmed) return armDistorter(false);
+  if (!canDraw()) return;
+  armDistorter(true, true);
+  if (!['rect', 'ellipse', 'polygon', 'star', 'pen'].includes(state.tool)) setTool('ellipse');
+  toast('Draw a shape over the spot that should have no effects');
+};
 $('#fxDraw').onclick = () => {
   if (builder.active) return;
   if (distorterArmed) return armDistorter(false);
