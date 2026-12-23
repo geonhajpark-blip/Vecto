@@ -3700,7 +3700,18 @@ function duplicate() {
   selection = selection.slice().sort(byIndex).map(i => { const c = i.clone(); c.translate([12, 12]); c.name = (i.name || 'Object') + ' copy'; return c; });
   commit();
 }
-function copySel() { clipboard = selection.slice().sort(byIndex).map(i => i.clone({ insert: false })); }
+function copySel() { clipboard = selection.slice().sort(byIndex).map(i => i.clone({ insert: false })); clipHome = clipboard.map(c => c.clone({ insert: false })); }
+// ⇧⌘V / Shift+Ctrl+V: paste exactly where the objects were copied from (the paste event can't tell, so the key press is remembered)
+let clipHome = [], pasteHere = 0;
+window.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === 'KeyV') pasteHere = Date.now(); }, true);
+const wantInPlace = () => Date.now() - pasteHere < 1000 && !(pasteHere = 0);
+function pasteInPlace() {
+  if (!clipHome.length || !canDraw()) return;
+  selection = clipHome.map(c => { const n = c.clone({ insert: false }); drawLayer().addChild(n); return n; });
+  setTool('select');
+  commit();
+  toast('Pasted in place');
+}
 function cutSel() { copySel(); deleteSel(); }
 // where the mouse is on the canvas (null when it's over a panel or outside the window), for pasting at the cursor
 let pasteCursor = null;
@@ -8913,7 +8924,7 @@ document.addEventListener('paste', async e => {
   if (GRID.drawOn) { e.preventDefault(); return toast('Guide mode: press Done (Esc) first'); }
   e.preventDefault();
   const dt = e.clipboardData;
-  if ((dt.getData('text/plain') || '') === CLIP_MARK) return paste();
+  if ((dt.getData('text/plain') || '') === CLIP_MARK) return wantInPlace() ? pasteInPlace() : paste();
   if ((dt.getData('text/plain') || '') === FX_MARK) return pasteEffects();
   const srcs = await imagesFromClipboard(dt);
   if (srcs.length) {
@@ -8921,7 +8932,7 @@ document.addEventListener('paste', async e => {
     const at = pastePoint();
     return void srcs.forEach((src, i) => placeImage(src, at ? at.add([i * 24, i * 24]) : i ? (artboard.bounds.contains(view.center) ? view.center : artboard.bounds.center).add([i * 24, i * 24]) : undefined));
   }
-  if (clipboard.length) paste();
+  if (clipboard.length) wantInPlace() ? pasteInPlace() : paste();
 });
 
 // ---------- single-channel blur (used by Deboss) ----------
