@@ -7145,6 +7145,19 @@ function fxTarget() {
   const obj = selection[selection.length - 1];
   return obj && fxTargetMode === 'object' ? obj : activeLayer();
 }
+// Several objects selected: a change to one effect card goes to the same effect on each of them (matched by kind, in
+// order), so they're all edited at once yet each keeps its own effect (and its own random variation)
+function fxEdit(T, id, fn, live) {
+  const mine = effectsOf(T), e = mine.find(x => x.id === id); if (!e) return;
+  const k = mine.filter(x => x.type === e.type).indexOf(e);
+  const others = fxTargetMode === 'object' && selection.length > 1 && selection.includes(T) ? selection.filter(o => o !== T && o.data) : [];
+  for (const O of others) {
+    const same = effectsOf(O).filter(x => x.type === e.type), c = same[k] || same[0];
+    if (!c) continue;
+    O.data.effects = effectsOf(O).map(x => x === c ? fn(x) : x).filter(Boolean);
+  }
+  setEffects(T, mine.map(x => x.id === id ? fn(x) : x).filter(Boolean), live);
+}
 function setEffects(T, list, live) {
   T.data.effects = list;
   if (live) scheduleFx(); else commit();
@@ -7228,7 +7241,7 @@ function fxPickSet(a, b, live) {
     const cs = [G.topLeft, G.topRight, G.bottomLeft, G.bottomRight].map(q => q.x * dx + q.y * dy), mn = Math.min(...cs), span = Math.max(...cs) - mn || 1;
     upd = { angle: Math.round(ang), start: Math.round((a.x * dx + a.y * dy - mn) / span * 100), end: Math.round((b.x * dx + b.y * dy - mn) / span * 100) };
   }
-  setEffects(T, effectsOf(T).map(x => x.id === id ? { ...x, ...upd } : x), live);
+  fxEdit(T, id, x => ({ ...x, ...upd }), live);
 }
 canvas.addEventListener('pointerdown', ev => {
   if (!fxPick || ev.button !== 0) return;
@@ -7247,7 +7260,7 @@ function updateFxPanel() {
     $('#fxPaste').textContent = fxClip && fxClip.length ? 'Paste ' + (fxClip.length === 1 ? EFFECTS[fxClip[0].type] ? EFFECTS[fxClip[0].type].name : '' : fxClip.length) : 'Paste'; }
   $('#fxTargetSeg').hidden = !selection.length;
   $$('#fxTargetSeg button').forEach(b => b.classList.toggle('on', b.dataset.fxt === (isObj ? 'object' : 'layer')));
-  $('#fxTargetName').textContent = T.name || '';
+  $('#fxTargetName').textContent = isObj && selection.length > 1 ? selection.length + ' objects – edits go to each' : (T.name || '');
   $('#fxDistRow').hidden = !isObj;
   $('#fxDist').checked = isDistorter(T);
   $('#fxDistInvWrap').hidden = !isDistorter(T);
@@ -7310,9 +7323,9 @@ function effectCard(T, e) {
   head.querySelector('.grip').onclick = ev => ev.stopPropagation();
   head.querySelector('.nm').textContent = def.name + (e.type === 'grain' && e.remove ? ' · removing' : '');
   const btn = (cls, title, html, fn) => { const b = document.createElement('button'); b.className = 'ic ' + cls; b.title = title; b.innerHTML = html; b.onclick = ev => { ev.stopPropagation(); fn(); }; return b; };
-  if (def.seed) head.appendChild(btn('', 'New random variation', SEED_ICON, () => setEffects(T, effectsOf(T).map(x => x.id === e.id ? { ...x, seed: newSeed() } : x))));
-  head.appendChild(btn(e.on === false ? '' : 'on', e.on === false ? 'Turn on' : 'Turn off', e.on === false ? EYE_OFF : EYE, () => setEffects(T, effectsOf(T).map(x => x.id === e.id ? { ...x, on: x.on === false } : x))));
-  head.appendChild(btn('', 'Remove effect', X_ICON, () => setEffects(T, effectsOf(T).filter(x => x.id !== e.id))));
+  if (def.seed) head.appendChild(btn('', 'New random variation', SEED_ICON, () => fxEdit(T, e.id, x => ({ ...x, seed: newSeed() }))));
+  head.appendChild(btn(e.on === false ? '' : 'on', e.on === false ? 'Turn on' : 'Turn off', e.on === false ? EYE_OFF : EYE, () => fxEdit(T, e.id, x => ({ ...x, on: e.on === false }))));
+  head.appendChild(btn('', 'Remove effect', X_ICON, () => fxEdit(T, e.id, () => null)));
   head.onclick = () => { openEffect = open ? null : e.id; updateFxPanel(); };
   card.appendChild(head);
   if (!open) return card;
@@ -7326,7 +7339,7 @@ function effectCard(T, e) {
   }
   const body = document.createElement('div');
   body.className = 'fxc-b';
-  const set = (k, v, live) => setEffects(T, effectsOf(T).map(x => x.id === e.id ? { ...x, [k]: v } : x), live);
+  const set = (k, v, live) => fxEdit(T, e.id, x => ({ ...x, [k]: v }), live);
   const MIX = { k: 'mix', label: 'Opacity', min: 0, max: 100, def: 100, unit: '%', tip: 'How strongly this effect shows: 0% = off, 100% = full' };
   if (p.mix == null) p.mix = 100;
   for (const d of def.params.some(x => x.k === 'opacity') ? def.params : [...def.params, MIX]) {
@@ -7370,7 +7383,7 @@ function effectCard(T, e) {
       sel.onchange = () => set(d.k, sel.value);
       const inv = document.createElement('label'); inv.className = 'chk'; inv.title = 'Flip it: strongest where it now fades out';
       inv.innerHTML = '<input type="checkbox">Invert'; const cb = inv.firstChild; cb.checked = !!e.fadeInv; cb.disabled = p[d.k] === 'none';
-      cb.onchange = () => setEffects(T, effectsOf(T).map(x => x.id === e.id ? { ...x, fadeInv: cb.checked } : x));
+      cb.onchange = () => fxEdit(T, e.id, x => ({ ...x, fadeInv: cb.checked }));
       row.append(sel, inv);
     } else {
       const r = document.createElement('input'); r.type = 'range';
@@ -7391,9 +7404,10 @@ $('#fxAdd').addEventListener('change', e => {
   if (!type) return;
   const targets = fxTargetMode === 'object' && selection.length ? selection : [activeLayer()];
   let first = null;
+  const shown = fxTarget();
   for (const T of targets) {
-    const eff = { id: newId(), type, on: true, seed: newSeed() };
-    first = first || eff.id;
+    const eff = { id: newId(), type, on: true, seed: newSeed() };   // each object gets its own (own random variation)
+    if (!first || T === shown) first = eff.id;
     T.data.effects = [...effectsOf(T), eff];
   }
   openEffect = first;
