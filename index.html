@@ -1189,6 +1189,7 @@
       <div class="row" id="fxKoRow" style="margin-bottom:2px"><label class="chk" title="This shape erases everything behind it, inside its outline"><input type="checkbox" id="fxKo">Knockout · erase behind</label></div>
       <div class="row" id="fxKoOpts"><select id="fxKoScope" title="What it erases"><option value="all">All layers below</option><option value="layer">This layer only</option></select>
         <label class="chk" title="Erase everything OUTSIDE the shape instead (works like a clipping mask)"><input type="checkbox" id="fxKoInv">Invert</label></div>
+      <div class="row fx-tools" id="fxTools"><button class="btn mini" id="fxCopy" style="flex:1;justify-content:center" title="Copy these effects and their settings (or press ⌘C with the pointer over the Effects panel; over one effect: just that one)">Copy</button><button class="btn mini" id="fxPaste" style="flex:1;justify-content:center" title="Paste the copied effects onto everything selected (or ⌘V after copying effects) – the same kind of effect already there takes the copied settings">Paste</button><button class="btn mini" id="fxReverse" style="flex:1;justify-content:center" title="Reverse the order the effects run in (top to bottom becomes bottom to top)">Reverse</button></div>
       <div id="fxStack"></div>
       <div class="row fx-expand" id="fxExpandRow" hidden>
         <span class="lbl" title="Make it a shape (effects are baked in)">Expand</span>
@@ -6369,6 +6370,8 @@ function blurCanvas(src, r) {
   return toCanvas(unpremult(blurF(premult(img), img.width, img.height, r), img.width, img.height));
 }
 const FADES = { none: 'Even', top: 'Top', bottom: 'Bottom', left: 'Left', right: 'Right', center: 'Center', edges: 'Edges' };
+// Invert flips where the effect is strongest (with no fade: it fades in from nothing)
+const fadeOf = (p, px, py, G) => p.fadeInv && p.fade !== 'none' ? 1 - fadeAt(p.fade, px, py, G) : fadeAt(p.fade, px, py, G);
 function fadeAt(fade, px, py, G) {
   if (fade === 'none' || !G.width || !G.height) return 1;
   const tx = Math.max(0, Math.min(1, (px - G.x) / G.width)), ty = Math.max(0, Math.min(1, (py - G.y) / G.height));
@@ -6408,7 +6411,7 @@ const EFFECTS = {
         const py = R.y + (y + 0.5) / s, cj = Math.floor(py / size), gy = py / size;
         for (let x = 0; x < W; x++) {
           const px = R.x + (x + 0.5) / s, ci = Math.floor(px / size), gx = px / size;
-          const f = fadeAt(p.fade, px, py, G), a = amt * f;
+          const f = fadeOf(p, px, py, G), a = amt * f;
           const sx = a ? Math.round(x + a * hash(ci, cj, 1, seed)) : x, sy = a ? Math.round(y + a * hash(ci, cj, 2, seed)) : y;
           if (sx < 0 || sy < 0 || sx >= W || sy >= H) continue;
           const si = (sy * W + sx) * 4, di = (y * W + x) * 4;
@@ -6582,7 +6585,7 @@ const EFFECTS = {
         if (x < -cell || y < -cell || x > W + cell || y > H + cell) continue;
         const [lum, al] = sample(x, y);
         if (al < 0.05) continue;
-        const dark = Math.min(1, Math.max(0, 1 - lum + dens)) * fadeAt(p.fade, R.x + x / s, R.y + y / s, G);
+        const dark = Math.min(1, Math.max(0, 1 - lum + dens)) * fadeOf(p, R.x + x / s, R.y + y / s, G);
         if (dark < 0.02) continue;
         if (p.shape === 'line') { const t = cell * dark; tc.fillRect(gx - cell / 2, gy - t / 2, cell + 0.6, t); }
         else if (p.shape === 'square') { const w = cell * Math.sqrt(dark); tc.fillRect(gx - w / 2, gy - w / 2, w, w); }
@@ -6972,8 +6975,51 @@ function setEffects(T, list, live) {
   T.data.effects = list;
   if (live) scheduleFx(); else commit();
 }
+// ---------- copy / paste effects ----------
+const FX_MARK = 'vectra-effects';
+let fxClip = null, fxHover = null;   // copied effects; the Effects panel / card under the pointer
+try { fxClip = JSON.parse(localStorage.getItem('vectra-fxclip') || 'null'); } catch (e) {}
+function copyEffects(onlyId) {
+  const T = fxTarget(), list = effectsOf(T).filter(e => !onlyId || e.id === onlyId);
+  if (!list.length) return toast('No effects to copy'), false;
+  fxClip = JSON.parse(JSON.stringify(list));
+  try { localStorage.setItem('vectra-fxclip', JSON.stringify(fxClip)); } catch (e) {}
+  updateFxPanel();
+  toast((list.length === 1 ? EFFECTS[list[0].type].name : list.length + ' effects') + ' copied – select other objects and press ⌘V (or Paste)');
+  return true;
+}
+function pasteEffects() {
+  if (!fxClip || !fxClip.length) return toast('Copy some effects first');
+  const targets = fxTargetMode === 'object' && selection.length ? selection : [activeLayer()];
+  if (!targets.length || !targets[0]) return toast('Select something to paste the effects onto');
+  for (const T of targets) {
+    let list = effectsOf(T).slice();
+    for (const c of fxClip) {
+      const at = list.findIndex(x => x.type === c.type);
+      const eff = { ...JSON.parse(JSON.stringify(c)), id: at >= 0 ? list[at].id : newId() };
+      if (at >= 0) list[at] = eff; else list.push(eff);
+    }
+    T.data.effects = list;
+  }
+  openEffect = null; commit(); refresh();
+  toast((fxClip.length === 1 ? EFFECTS[fxClip[0].type].name : fxClip.length + ' effects') + ' pasted onto ' + (targets.length === 1 ? (targets[0].name || 'it') : targets.length + ' objects'));
+}
+function reverseEffects() {
+  const targets = fxTargetMode === 'object' && selection.length ? selection : [fxTarget()];
+  let n = 0;
+  for (const T of targets) { const l = effectsOf(T); if (l.length > 1) { T.data.effects = l.slice().reverse(); n++; } }
+  if (!n) return toast('Reverse needs 2 or more effects');
+  commit(); refresh();
+}
+$('#fxCopy').onclick = () => copyEffects();
+$('#fxPaste').onclick = () => pasteEffects();
+$('#fxReverse').onclick = () => reverseEffects();
+$('#fxSec').addEventListener('pointermove', e => { const c = e.target.closest && e.target.closest('.fxc'); fxHover = { card: c ? c.dataset.fx : null }; });
+$('#fxSec').addEventListener('pointerleave', () => { fxHover = null; });
 function updateFxPanel() {
   const T = fxTarget(), isObj = !isLayer(T);
+  { const n = effectsOf(T).length; $('#fxCopy').disabled = !n; $('#fxReverse').disabled = n < 2; $('#fxPaste').disabled = !(fxClip && fxClip.length);
+    $('#fxPaste').textContent = fxClip && fxClip.length ? 'Paste ' + (fxClip.length === 1 ? EFFECTS[fxClip[0].type] ? EFFECTS[fxClip[0].type].name : '' : fxClip.length) : 'Paste'; }
   $('#fxTargetSeg').hidden = !selection.length;
   $$('#fxTargetSeg button').forEach(b => b.classList.toggle('on', b.dataset.fxt === (isObj ? 'object' : 'layer')));
   $('#fxTargetName').textContent = T.name || '';
@@ -7090,7 +7136,10 @@ function effectCard(T, e) {
       sel.title = 'Where the effect is strongest';
       for (const [v, n] of Object.entries(FADES)) sel.add(new Option(n, v, false, v === p[d.k]));
       sel.onchange = () => set(d.k, sel.value);
-      row.appendChild(sel);
+      const inv = document.createElement('label'); inv.className = 'chk'; inv.title = 'Flip it: strongest where it now fades out';
+      inv.innerHTML = '<input type="checkbox">Invert'; const cb = inv.firstChild; cb.checked = !!e.fadeInv; cb.disabled = p[d.k] === 'none';
+      cb.onchange = () => setEffects(T, effectsOf(T).map(x => x.id === e.id ? { ...x, fadeInv: cb.checked } : x));
+      row.append(sel, inv);
     } else {
       const r = document.createElement('input'); r.type = 'range';
       r.min = d.min; r.max = d.max; r.step = d.step || 1; r.value = p[d.k];
@@ -8553,7 +8602,10 @@ if (!ref.list.length) refKV('list').then(l => { if (Array.isArray(l) && l.length
 const CLIP_MARK = 'vectra-shapes';
 const editingText = t => t && t.closest && t.closest('input, textarea, select, [contenteditable]');
 document.addEventListener('copy', e => {
-  if (editingText(e.target) || builder.active || !selection.length) return;
+  if (editingText(e.target) || builder.active) return;
+  // pointer over the Effects panel: copy the effects (over one effect card: just that one)
+  if (fxHover && !$('#fxSec').hidden && effectsOf(fxTarget()).length) { if (copyEffects(fxHover.card)) { e.clipboardData.setData('text/plain', FX_MARK); e.preventDefault(); } return; }
+  if (!selection.length) return;
   copySel(); e.clipboardData.setData('text/plain', CLIP_MARK); e.preventDefault();
 });
 document.addEventListener('cut', e => {
@@ -8566,6 +8618,7 @@ document.addEventListener('paste', async e => {
   e.preventDefault();
   const dt = e.clipboardData;
   if ((dt.getData('text/plain') || '') === CLIP_MARK) return paste();
+  if ((dt.getData('text/plain') || '') === FX_MARK) return pasteEffects();
   const srcs = await imagesFromClipboard(dt);
   if (srcs.length) {
     if (!refWin.hidden && (ref.hover || ref.focus || ref.full)) return addRefs(srcs);
