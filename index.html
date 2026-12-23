@@ -6536,6 +6536,31 @@ const EFFECTS = {
     pad: p => p.radius * 3 + 2,
     run: (c, p, { s }) => blurCanvas(c, p.radius * s)
   },
+  feather: {
+    name: 'Feather',
+    params: [
+      { k: 'radius', label: 'Radius', min: 0, max: 100, step: 0.5, def: 12, unit: 'px' },
+      { k: 'edge', label: 'Edge', type: 'select', options: [['inside', 'Inside the edge'], ['center', 'Across the edge']], def: 'inside' },
+    ],
+    pad: p => p.edge === 'center' ? p.radius * 1.5 + 2 : 2,
+    // soft edges: the shape fades out towards its outline (inside), or fades across it (half in, half out)
+    run(c, p, { s }) {
+      const r = p.radius * s; if (r < 0.5) return c;
+      const W = c.width, H = c.height;
+      const img = pixels(c), d = img.data;
+      const ba = pixels(blurCanvas(silhouette(c, '#000000'), p.edge === 'center' ? r / 2 : r)).data;
+      if (p.edge === 'center') {
+        const col = pixels(blurCanvas(c, r / 2)).data;
+        for (let i = 0; i < d.length; i += 4) {
+          if (!d[i + 3] && col[i + 3]) { d[i] = col[i]; d[i + 1] = col[i + 1]; d[i + 2] = col[i + 2]; }
+          d[i + 3] = ba[i + 3];
+        }
+      } else {
+        for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const t = Math.max(0, Math.min(1, ba[i + 3] / 127.5 - 1)); d[i + 3] = d[i + 3] * t * t * (3 - 2 * t); }
+      }
+      return toCanvas(img);
+    }
+  },
   sharpen: {
     name: 'Sharpen',
     params: [
@@ -6969,6 +6994,8 @@ function renderDistorter(E, list, s, clip, maxPx, limit = Infinity) {
   // 'below' (data.distorterBelow): the things under it get the effects · otherwise the things stacked over it do
   const below = !!E.data.distorterBelow;
   // a reversed grain takes the grain OFF what's under it: those things are drawn again here without their grain
+  const fth = list.find(e => e.type === 'feather');   // on an invisible shape, Feather softens the edge of the area it affects
+  if (fth) list = list.filter(e => e.type !== 'feather');
   const removing = below && list.some(e => e.type === 'grain' && e.remove);
   if (removing) list = list.filter(e => !(e.type === 'grain' && e.remove));
   const base = sceneUpTo(R, s, idx, maxPx, removing ? withoutGrain(R, s, maxPx, belowF) : null);
@@ -6976,9 +7003,18 @@ function renderDistorter(E, list, s, clip, maxPx, limit = Infinity) {
   const over = below ? drawScene(R, s, aboveF) : runChain(list, drawScene(R, s, aboveF), { R, s, G: E.bounds });
   const ctx = under.getContext('2d');
   ctx.drawImage(over, 0, 0);
+  const pd = E instanceof paper.PathItem ? E.pathData : `M${E.bounds.x} ${E.bounds.y}h${E.bounds.width}v${E.bounds.height}h${-E.bounds.width}z`;
+  if (fth && fth.radius * s >= 0.5) {
+    const m = mkCanvas(under.width, under.height), mc = m.getContext('2d');
+    mc.setTransform(s, 0, 0, s, -R.x * s, -R.y * s); mc.fillStyle = '#000';
+    mc.fill(new Path2D(pd), E.fillRule === 'evenodd' ? 'evenodd' : 'nonzero');
+    const soft = EFFECTS.feather.run(m, fth, { s });
+    ctx.globalCompositeOperation = inv ? 'destination-out' : 'destination-in';
+    ctx.drawImage(soft, 0, 0);
+    return { canvas: under, rect: R };
+  }
   ctx.globalCompositeOperation = inv ? 'destination-out' : 'destination-in';
   ctx.setTransform(s, 0, 0, s, -R.x * s, -R.y * s);
-  const pd = E instanceof paper.PathItem ? E.pathData : `M${E.bounds.x} ${E.bounds.y}h${E.bounds.width}v${E.bounds.height}h${-E.bounds.width}z`;
   ctx.fill(new Path2D(pd), E.fillRule === 'evenodd' ? 'evenodd' : 'nonzero');
   return { canvas: under, rect: R };
 }
