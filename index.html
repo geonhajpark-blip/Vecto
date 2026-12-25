@@ -83,6 +83,8 @@
   .dtab button:hover{opacity:1;background:var(--panel)}
   #docNew{flex:none;width:28px;height:28px;border-radius:6px;background:none;border:1px dashed var(--line);color:var(--muted);cursor:pointer;font-size:16px;line-height:1}
   #docNew:hover{color:var(--text);border-color:var(--muted)}
+  #docTrash{flex:none;width:28px;height:28px;border-radius:6px;background:none;border:0;color:var(--muted);cursor:pointer;display:grid;place-items:center}
+  #docTrash:hover{color:var(--text);background:var(--panel2)}
   .dtab input{width:110px;background:var(--bg);border:1px solid var(--acc);color:var(--text);border-radius:4px;font:inherit;padding:1px 4px}
   .brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;margin-right:10px;letter-spacing:.2px}
   .brand .logo{width:24px;height:24px;display:grid;place-items:center;color:var(--text)}
@@ -1832,16 +1834,87 @@ async function closeDoc(id) {
   const d = DOCS.list.find(x => x.id === id); if (!d) return;
   const isCur = id === DOCS.cur;
   const empty = isCur ? !allObjects().length : false;
-  const where = CLOUD.on ? 'It is deleted from your cloud saves too' : 'Its autosave in this browser is removed';
-  if (!empty && !(await askConfirm(`Close "${d.name}"? ${where}, so use Save project (⌘S) first if you want a copy.`, 'Close'))) return;
+  if (!empty && !(await askConfirm(`Close "${d.name}"? You can get it back for 30 days from Recently closed (the bin button next to +).`, 'Close'))) return;
   if (!DOCS.list.includes(d)) return;
-  cloudForget(id);
+  if (isCur) leaveDoc();
+  const json = docJSON(id);
+  if (empty || !json) cloudForget(id); else trashDoc(id, d.name, json);
   try { localStorage.removeItem(docKey(id)); } catch (e) {}
   const i = DOCS.list.indexOf(d);
   DOCS.list.splice(i, 1);
   if (!DOCS.list.length) { DOCS.list.push({ id: 'main', name: 'Untitled' }); try { localStorage.removeItem(STORE_KEY); } catch (e) {} enterDoc('main', true); return; }
   if (isCur) enterDoc(DOCS.list[Math.min(i, DOCS.list.length - 1)].id);
   else { saveDocList(); renderTabs(); }
+}
+// ---- Recently closed: closed tabs are kept for 30 days (in this browser, and in your Claude account when signed in) ----
+const TRASH_KEY = 'vectra-trash', TRASH_DAYS = 30;
+let TRASH = (() => { try { return JSON.parse(localStorage.getItem(TRASH_KEY) || '[]'); } catch (e) { return []; } })();
+function saveTrash() {
+  TRASH = TRASH.filter(t => Date.now() - t.at < TRASH_DAYS * 864e5).sort((a, b) => b.at - a.at).slice(0, 30);
+  // the browser keeps what fits (newest first); the account keeps them all
+  for (let n = TRASH.length; n >= 0; n--) { try { localStorage.setItem(TRASH_KEY, JSON.stringify(TRASH.slice(0, n).map(t => ({ id: t.id, name: t.name, at: t.at, json: t.json, asset: t.asset })))); break; } catch (e) {} }
+}
+function trashDoc(id, name, json) {
+  TRASH = TRASH.filter(t => t.id !== id); TRASH.unshift({ id, name, at: Date.now(), json });
+  saveTrash();
+  CLOUD.dirty.delete(id);
+  if (CLOUD.on) (async () => {
+    try {
+      const up = await CLOUD.assets.upload(new Blob([json], { type: 'application/json' }), { type: 'application/json' });
+      const old = CLOUD.meta[id] && CLOUD.meta[id].asset; delete CLOUD.meta[id];
+      await CLOUD.coll.doc(id).set({ name, asset: up.id, trashed: Date.now(), saved: Date.now(), bytes: up.sizeBytes });
+      if (old && old !== up.id) CLOUD.assets.delete(old).catch(() => {});
+      const t = TRASH.find(t => t.id === id); if (t) { t.asset = up.id; saveTrash(); }
+    } catch (e) { console.warn('trash', e); }
+  })();
+}
+function trashFromCloud(rows) {   // closed tabs saved in the account (from any computer)
+  for (const r of rows) {
+    if (Date.now() - r.trashed > TRASH_DAYS * 864e5) { CLOUD.coll.doc(r.id).delete().catch(() => {}); CLOUD.assets.delete(r.asset).catch(() => {}); continue; }
+    const t = TRASH.find(t => t.id === r.id);
+    if (t) t.asset = r.asset; else TRASH.push({ id: r.id, name: r.name || 'Untitled', at: r.trashed, asset: r.asset });
+  }
+  saveTrash();
+}
+async function restoreDoc(id) {
+  const t = TRASH.find(t => t.id === id); if (!t) return;
+  let json = t.json;
+  if (!json && t.asset) { try { const r = await fetch('/_blob/' + t.asset); if (r.ok) json = await r.text(); } catch (e) {} }
+  if (!json) return toast('Couldn’t load that one – try again in a moment');
+  const nid = DOCS.list.some(d => d.id === id) ? 'd' + Date.now().toString(36) : id;
+  leaveDoc();
+  DOCS.list.push({ id: nid, name: t.name, history: [json], hIndex: 0 });
+  if (t.asset && nid === id) CLOUD.meta[id] = { asset: t.asset };   // the next save replaces the closed copy
+  TRASH = TRASH.filter(x => x !== t); saveTrash();
+  enterDoc(nid); fit();
+  saveDocList(); cloudMark(nid);
+  toast(`“${t.name}” is back`);
+}
+function purgeTrash(id) {
+  const t = TRASH.find(t => t.id === id); if (!t) return;
+  TRASH = TRASH.filter(x => x !== t); saveTrash();
+  if (CLOUD.on) { if (!DOCS.list.some(d => d.id === id)) CLOUD.coll.doc(id).delete().catch(() => {}); if (t.asset) CLOUD.assets.delete(t.asset).catch(() => {}); }
+}
+function showTrash(btn) {
+  let m = $('#trashMenu'); if (m) { m.remove(); return; }
+  m = document.createElement('div'); m.id = 'trashMenu';
+  const r = btn.getBoundingClientRect();
+  m.style.cssText = `position:fixed;left:${Math.min(r.left, innerWidth - 300)}px;top:${r.bottom + 4}px;width:290px;max-height:60vh;overflow:auto;z-index:300;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.45);padding:8px`;
+  const h = document.createElement('div'); h.style.cssText = 'font-weight:600;margin:2px 4px 8px'; h.textContent = 'Recently closed'; m.appendChild(h);
+  saveTrash();
+  if (!TRASH.length) { const e = document.createElement('div'); e.style.cssText = 'color:var(--muted);margin:4px'; e.textContent = 'Nothing here – closed tabs stay here for 30 days'; m.appendChild(e); }
+  for (const t of TRASH) {
+    const row = document.createElement('div'); row.className = 'row'; row.style.cssText = 'gap:6px;margin:4px';
+    const nm = document.createElement('span'); nm.style.cssText = 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+    const days = Math.floor((Date.now() - t.at) / 864e5);
+    nm.textContent = t.name; nm.title = t.name + ' · closed ' + (days ? days + (days === 1 ? ' day' : ' days') + ' ago' : 'today');
+    const rb = document.createElement('button'); rb.className = 'btn mini primary'; rb.textContent = 'Restore'; rb.onclick = () => { m.remove(); restoreDoc(t.id); };
+    const xb = document.createElement('button'); xb.className = 'btn mini'; xb.textContent = '×'; xb.title = 'Delete for good';
+    xb.onclick = async () => { if (await askConfirm(`Delete “${t.name}” for good? This can’t be undone.`, 'Delete')) { purgeTrash(t.id); m.remove(); showTrash(btn); } };
+    row.append(nm, rb, xb); m.appendChild(row);
+  }
+  document.body.appendChild(m);
+  setTimeout(() => document.addEventListener('pointerdown', function off(e) { if (!m.contains(e.target) && e.target !== btn) { m.remove(); document.removeEventListener('pointerdown', off, true); } }, true));
 }
 function renameDoc(id, name) { const d = DOCS.list.find(x => x.id === id); if (!d) return; d.name = (name || '').trim() || d.name; saveDocList(); renderTabs(); cloudMark(id); }
 function renderTabs() {
@@ -1868,6 +1941,10 @@ function renderTabs() {
   const plus = document.createElement('button'); plus.id = 'docNew'; plus.textContent = '+'; plus.title = 'New tab (blank project)';
   plus.onclick = () => newDoc();
   box.appendChild(plus);
+  const bin = document.createElement('button'); bin.id = 'docTrash'; bin.title = 'Recently closed tabs – restore one';
+  bin.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>';
+  bin.onclick = () => showTrash(bin);
+  box.appendChild(bin);
   const on = box.querySelector('.dtab.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   document.title = curDoc().name + ' · Vectra';
 }
@@ -3019,6 +3096,7 @@ async function cloudInit(bootLoaded) {
   try {
     const snap = await CLOUD.coll.get();
     rows = snap.docs.filter(x => x.exists).map(x => ({ id: x.id, ...x.data() })).filter(r => typeof r.asset === 'string').sort((a, b) => (a.order || 0) - (b.order || 0));
+    trashFromCloud(rows.filter(r => r.trashed)); rows = rows.filter(r => !r.trashed);
   } catch (e) { console.warn(e); setCloudState('error', e && e.code); return; }
   // tabs from this browser worth keeping: anything actually drawn here (not the untouched sample)
   const drawnHere = d => { const h = d.id === DOCS.cur ? history : d.history; return !!(h && h.length > 1); };
