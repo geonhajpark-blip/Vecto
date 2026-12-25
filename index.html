@@ -1187,8 +1187,9 @@
         <label class="chk" id="fxDistInvWrap" title="Affect everything OUTSIDE the outline instead"><input type="checkbox" id="fxDistInv">Invert</label>
         <label class="chk" id="fxDistAllWrap" title="Off: it only affects things in its own layer · On: it also affects the layers under (or over) it"><input type="checkbox" id="fxDistAll">All layers</label></div>
       <div class="row" id="fxKoRow" style="margin-bottom:2px"><label class="chk" title="This shape erases everything behind it, inside its outline"><input type="checkbox" id="fxKo">Knockout · erase behind</label></div>
-      <div class="row" id="fxKoOpts"><select id="fxKoScope" title="What it erases"><option value="all">All layers below</option><option value="layer">This layer only</option></select>
+      <div class="row" id="fxKoOpts"><select id="fxKoScope" title="What it erases"><option value="all">All layers below</option><option value="layer">This layer only</option><option value="objects">Chosen objects…</option></select>
         <label class="chk" title="Erase everything OUTSIDE the shape instead (works like a clipping mask)"><input type="checkbox" id="fxKoInv">Invert</label></div>
+      <div class="row" id="fxKoPickRow" hidden style="flex-wrap:wrap;gap:4px"><button class="btn mini" id="fxKoPick" style="flex:1;justify-content:center" title="Click objects on the canvas to add or remove them: the knockout erases only those">Pick objects on canvas</button><div id="fxKoList" style="width:100%;display:flex;flex-wrap:wrap;gap:4px"></div></div>
       <div class="row fx-tools" id="fxTools"><button class="btn mini" id="fxCopy" style="flex:1;justify-content:center" title="Copy these effects and their settings (or press ⌘C with the pointer over the Effects panel; over one effect: just that one)">Copy</button><button class="btn mini" id="fxPaste" style="flex:1;justify-content:center" title="Paste the copied effects onto everything selected (or ⌘V after copying effects) – the same kind of effect already there takes the copied settings">Paste</button><button class="btn mini" id="fxReverse" style="flex:1;justify-content:center" title="Reverse: with 2+ effects, swap the order they run in · with one effect, flip it (shadow to the other side, emboss ↔ deboss, offset the other way, a fade the other direction)">Reverse</button></div>
       <div id="fxStack"></div>
       <div class="row fx-expand" id="fxExpandRow" hidden>
@@ -6210,7 +6211,7 @@ function strokeShapeCmd() {
 }
 
 // Knockout shapes: which containers hold them (refreshed with the effects)
-const KO = { all: false, layers: new Set() };
+const KO = { all: false, layers: new Set(), targets: new Map() };
 const isKnockout = it => !!(it && it._data && it._data.knockout);
 function visibleChain(it) { for (; it && it !== artLayer; it = it.parent) if (!it.visible) return false; return true; }
 function allKnockouts() {
@@ -6220,11 +6221,32 @@ function allKnockouts() {
   return out;
 }
 function updateKnockouts() {
-  KO.all = false; KO.layers = new Set();
+  KO.all = false; KO.layers = new Set(); KO.targets = new Map();
   for (const o of allKnockouts()) {
     if (!visibleChain(o)) continue;
-    if (o.data.knockout.scope === 'layer') KO.layers.add(layerOf(o)); else KO.all = true;
+    const k = o.data.knockout;
+    if (k.scope === 'objects') { for (const u of k.objs || []) { if (!KO.targets.has(u)) KO.targets.set(u, []); KO.targets.get(u).push(o); } }
+    else if (k.scope === 'layer') KO.layers.add(layerOf(o)); else KO.all = true;
   }
+}
+// an object picked by a 'Chosen objects' knockout is painted on its own first, the knockout erases it there, then it goes in place
+let koT = null;
+function paintKnockedTarget(ctx, item, kos, param, psm) {
+  const W = ctx.canvas.width, H = ctx.canvas.height;
+  if (!koT || koT.width !== W || koT.height !== H) koT = mkCanvas(W, H);
+  const buf = koT; koT = null;   // nested targets get their own buffer
+  const o = buf.getContext('2d');
+  o.setTransform(1, 0, 0, 1, 0, 0); o.clearRect(0, 0, W, H); o.setTransform(ctx.getTransform());
+  const op = item._opacity, bm = item._blendMode;
+  item._opacity = 1; item._blendMode = 'normal'; item.__koDone = true;
+  try {
+    item.draw(o, param, psm);
+    for (const K of kos) if (K.parent && visibleChain(K)) paintKnockout(o, K, K._data.knockout, param, psm);
+  } finally { item._opacity = op; item._blendMode = bm; item.__koDone = false; }
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha *= op; ctx.globalCompositeOperation = bm && bm !== 'normal' ? bm : 'source-over';
+  ctx.drawImage(buf, 0, 0); ctx.restore();
+  koT = buf;
 }
 // erase what was painted before it inside its outline (invert: erase everything outside it)
 let koCanvas = null;
@@ -6315,7 +6337,8 @@ paper.Item.prototype.draw = function (ctx, param, psm) {
   if (capture && !capture(this)) return;
   if (!this.__inMask && this._data && this._data.mask && this._data.mask.mode === 'luma' && this instanceof Group && paintLumaMask(ctx, this, param, psm)) return;
   const ko = this._data && this._data.knockout;
-  if (ko && this.parent && !isLayer(this) && this.layer === artLayer) { if (!(capture && this === captureRoot)) paintKnockout(ctx, this, ko, param, psm); return; }
+  if (ko && this.parent && !isLayer(this) && this.layer === artLayer) { if (ko.scope !== 'objects' && !(capture && this === captureRoot)) paintKnockout(ctx, this, ko, param, psm); return; }
+  if (!this.__koDone && KO.targets && KO.targets.size && this._data && this._data.uid && KO.targets.has(this._data.uid) && this.layer === artLayer) { paintKnockedTarget(ctx, this, KO.targets.get(this._data.uid), param, psm); return; }
   // a container with knockouts is drawn into its own buffer, so knockouts erase artwork but not the paper
   const iso = (this === artLayer && KO.all) || KO.layers.has(this), op0 = this._opacity;
   if (iso && op0 >= 1) this._opacity = 0.9999;
@@ -7346,6 +7369,18 @@ function updateFxPanel() {
   $('#fxKo').checked = !!ko;
   $('#fxKoOpts').hidden = !ko;
   if (ko) { $('#fxKoScope').value = ko.scope || 'all'; $('#fxKoInv').checked = !!ko.invert; }
+  $('#fxKoPickRow').hidden = !(ko && ko.scope === 'objects');
+  if (!ko || ko.scope !== 'objects') koPick = null;
+  if (ko && ko.scope === 'objects') {
+    const bt = $('#fxKoPick'); bt.classList.toggle('primary', !!koPick); bt.textContent = koPick ? 'Done picking' : 'Pick objects on canvas';
+    const L = $('#fxKoList'); L.innerHTML = '';
+    const objs = (ko.objs || []).map(findUid).filter(Boolean);
+    if (!objs.length) { const m = document.createElement('small'); m.style.color = 'var(--muted)'; m.textContent = 'Nothing chosen yet – it erases nothing'; L.appendChild(m); }
+    for (const o of objs) {
+      const chip = document.createElement('button'); chip.className = 'btn mini'; chip.textContent = (o.name || o.className) + ' ×'; chip.title = 'Stop erasing ' + (o.name || 'this object');
+      chip.onclick = () => koToggle(T, o); L.appendChild(chip);
+    }
+  }
   $('#fxDraw').classList.toggle('on', distorterArmed && !shieldArmed); $('#fxShield').classList.toggle('on', distorterArmed && shieldArmed);
   const canExpand = isLayer(T) ? liveEffects(T).length > 0
     : isDistorter(T) ? liveEffects(T).length > 0
@@ -8549,6 +8584,33 @@ $('#fxKo').addEventListener('change', e => {
   commit();
 });
 $('#fxKoScope').addEventListener('change', e => { selection.forEach(it => { if (it.data.knockout) it.data.knockout = { ...it.data.knockout, scope: e.target.value }; }); commit(); });
+// 'Chosen objects': the knockout erases only the objects picked on the canvas
+var koPick = null;
+function koToggle(K, o) {
+  const ko = K.data.knockout; if (!ko) return;
+  const u = ensureUid(o), objs = new Set(ko.objs || []);
+  objs.has(u) ? objs.delete(u) : objs.add(u);
+  K.data.knockout = { ...ko, objs: [...objs] };
+  commit();
+}
+$('#fxKoPick').onclick = () => {
+  const K = fxTarget(); if (isLayer(K) || !K.data.knockout) return;
+  koPick = koPick ? null : K; updateFxPanel();
+  if (koPick) toast('Click the objects it should erase (click again to remove one) – Esc or Done when finished');
+};
+canvas.addEventListener('pointerdown', ev => {
+  if (!koPick || ev.button !== 0) return;
+  if (!koPick.parent) { koPick = null; return; }
+  ev.preventDefault(); ev.stopImmediatePropagation();
+  const r = canvas.getBoundingClientRect(), pt = view.viewToProject(new Point(ev.clientX - r.left, ev.clientY - r.top));
+  const K = koPick, kd = K._data; K._data = { ...kd, knockout: null };   // so it doesn't get in the way of the click
+  let hit = null;
+  try { hit = project.hitTest(pt, { fill: true, stroke: true, tolerance: 4 / view.zoom, match: h => { const t = topLevel(h.item); return t && t !== K && artLayer.isAncestor(t) && !isGuide(t); } }); } finally { K._data = kd; }
+  const o = hit && topLevel(hit.item);
+  if (!o) return toast('Click on an object to add it');
+  koToggle(K, o); selection = [K]; refresh();
+}, true);
+window.addEventListener('keydown', e => { if (koPick && e.key === 'Escape') { koPick = null; updateFxPanel(); e.stopPropagation(); } }, true);
 $('#fxKoInv').addEventListener('change', e => { selection.forEach(it => { if (it.data.knockout) it.data.knockout = { ...it.data.knockout, invert: e.target.checked }; }); commit(); });
 $('#fxDistAll').addEventListener('change', e => { selection.forEach(it => { if (isDistorter(it)) { if (e.target.checked) it.data.distorterAll = true; else delete it.data.distorterAll; } }); commit(); });
 $('#fxDistInv').addEventListener('change', e => { selection.forEach(it => { if (isDistorter(it)) { if (e.target.checked) it.data.distorterInvert = true; else delete it.data.distorterInvert; } }); commit(); });
