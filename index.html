@@ -309,6 +309,11 @@
   select{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:5px;height:26px;padding:0 6px;font:inherit;min-width:0;flex:1}
   select:focus{outline:none;border-color:var(--acc)}
   .val{width:38px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;flex:none}
+  input.vnum{width:44px;flex:none;text-align:right;background:transparent;border:1px solid transparent;border-radius:4px;color:var(--text);font:inherit;font-variant-numeric:tabular-nums;padding:1px 3px;-moz-appearance:textfield}
+  input.vnum::-webkit-inner-spin-button,input.vnum::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+  input.vnum:hover{border-color:var(--line)}
+  input.vnum:focus{border-color:var(--acc);background:var(--bg);outline:none}
+  .vu{color:var(--muted);flex:none;margin-left:2px;min-width:12px}
   .lyr-opts{margin-bottom:8px}
   .lyr-opts select{flex:0 0 96px}
   .row input[type=range]{min-width:0;width:0}
@@ -1130,11 +1135,11 @@
     <section id="pencilSec" hidden>
       <h3 title="Draws in the stroke colour (the fill colour when stroke is off). [ and ] change the size.">Pencil <small>[ ] size</small></h3>
       <div class="row"><div class="seg sm" id="pcTip" style="margin:0;flex:1"><button data-t="round" title="Round tip: an even line">Round</button><button data-t="taper" title="Tapered: thin at both ends">Taper</button><button data-t="flat" title="Flat nib: thick and thin strokes, like a calligraphy pen">Flat</button><button data-t="square" title="Square tip">Square</button></div></div>
-      <div class="row"><label class="lbl">Size</label><input type="range" id="pcSize" min="0.5" max="80" step="0.5"><span class="val" id="pcSizeV"></span></div>
-      <div class="row" id="pcAngleRow"><label class="lbl" title="Angle of the flat nib">Angle</label><input type="range" id="pcAngle" min="0" max="180" step="1"><span class="val" id="pcAngleV"></span></div>
-      <div class="row pcTaperRow"><label class="lbl" title="How far the start of the line fades in from a point (in brush sizes; 0 = no taper)">Start</label><input type="range" id="pcTaperIn" min="0" max="40" step="0.5"><span class="val" id="pcTaperInV"></span></div>
-      <div class="row pcTaperRow"><label class="lbl" title="How far the end of the line thins out to a point (in brush sizes; 0 = no taper)">End</label><input type="range" id="pcTaperOut" min="0" max="40" step="0.5"><span class="val" id="pcTaperOutV"></span></div>
-      <div class="row"><label class="lbl" title="Steadies a shaky hand and gives smoother curves">Smooth</label><input type="range" id="pcSmooth" min="0" max="100" step="1"><span class="val" id="pcSmoothV"></span></div>
+      <div class="row"><label class="lbl">Size</label><input type="range" id="pcSize" min="0.5" max="80" step="0.5"><input type="number" class="vnum" id="pcSizeV" min="0.5" max="2000" step="0.5" title="Type a size"><span class="vu">px</span></div>
+      <div class="row" id="pcAngleRow"><label class="lbl" title="Angle of the flat nib">Angle</label><input type="range" id="pcAngle" min="0" max="180" step="1"><input type="number" class="vnum" id="pcAngleV" min="0" max="180" step="1" title="Type an angle"><span class="vu">°</span></div>
+      <div class="row pcTaperRow"><label class="lbl" title="How far the start of the line fades in from a point (in brush sizes; 0 = no taper)">Start</label><input type="range" id="pcTaperIn" min="0" max="40" step="0.5"><input type="number" class="vnum" id="pcTaperInV" min="0" step="1" title="Type how long the start taper is (0 = none)"><span class="vu">px</span></div>
+      <div class="row pcTaperRow"><label class="lbl" title="How far the end of the line thins out to a point (in brush sizes; 0 = no taper)">End</label><input type="range" id="pcTaperOut" min="0" max="40" step="0.5"><input type="number" class="vnum" id="pcTaperOutV" min="0" step="1" title="Type how long the end taper is (0 = none)"><span class="vu">px</span></div>
+      <div class="row"><label class="lbl" title="Steadies a shaky hand and gives smoother curves">Smooth</label><input type="range" id="pcSmooth" min="0" max="100" step="1"><input type="number" class="vnum" id="pcSmoothV" min="0" max="100" step="1" title="Type how smooth"><span class="vu">%</span></div>
       <div class="row"><label class="chk" title="With a stylus, pressing harder draws thicker"><input type="checkbox" id="pcPressure">Stylus pressure</label></div>
     </section>
     <div id="dockR"></div>
@@ -2170,6 +2175,9 @@ function drawOverlay() {
     if (drag && drag.type === 'textbox' && drag.cur) new Path.Rectangle({ rectangle: new Rectangle(drag.start, drag.cur), strokeColor: ACC, strokeWidth: zz, dashArray: [5 * zz, 4 * zz] });
   }
 
+  if (typeof BFLASH !== 'undefined' && BFLASH && BFLASH.shape) {   // the paint bucket's leak: where the lines don't meet
+    const g = BFLASH.shape.clone({ insert: false }); g.fillColor = 'rgba(255,40,40,0.7)'; g.strokeColor = '#ff2828'; g.strokeWidth = 1.5 * zz; uiLayer.addChild(g);
+  }
   if (typeof FXLINE !== 'undefined' && FXLINE) {   // feather direction being dragged
     const [a, b] = FXLINE;
     new Path.Line({ from: a, to: b, strokeColor: ACC, strokeWidth: 1.5 * zz, parent: uiLayer });
@@ -2541,14 +2549,15 @@ function drawPencilTip(at, zz) {
 }
 function syncPencilUI() {
   $$('#pcTip button').forEach(b => b.classList.toggle('on', b.dataset.t === PENCIL.tip));
-  $('#pcSize').value = PENCIL.size; $('#pcSizeV').textContent = PENCIL.size + ' px';
-  $('#pcAngle').value = PENCIL.angle; $('#pcAngleV').textContent = PENCIL.angle + '°';
-  $('#pcSmooth').value = PENCIL.smooth; $('#pcSmoothV').textContent = PENCIL.smooth + '%';
+  const put = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
+  $('#pcSize').value = PENCIL.size; put('#pcSizeV', PENCIL.size);
+  $('#pcAngle').value = PENCIL.angle; put('#pcAngleV', PENCIL.angle);
+  $('#pcSmooth').value = PENCIL.smooth; put('#pcSmoothV', PENCIL.smooth);
   $('#pcPressure').checked = PENCIL.pressure;
   $('#pcAngleRow').hidden = PENCIL.tip !== 'flat';
-  const tv = v => +v ? Math.round(v * PENCIL.size) + ' px' : 'none';
-  $('#pcTaperIn').value = PENCIL.taperIn ?? 6; $('#pcTaperInV').textContent = tv(PENCIL.taperIn ?? 6);
-  $('#pcTaperOut').value = PENCIL.taperOut ?? 6; $('#pcTaperOutV').textContent = tv(PENCIL.taperOut ?? 6);
+  const tv = v => Math.round(v * PENCIL.size);
+  $('#pcTaperIn').value = PENCIL.taperIn ?? 6; put('#pcTaperInV', tv(PENCIL.taperIn ?? 6));
+  $('#pcTaperOut').value = PENCIL.taperOut ?? 6; put('#pcTaperOutV', tv(PENCIL.taperOut ?? 6));
   document.querySelectorAll('.pcTaperRow').forEach(r => r.hidden = PENCIL.tip !== 'taper');
 }
 function setPencil(patch) { Object.assign(PENCIL, patch); savePencil(); syncPencilUI(); drawOverlay(); }
@@ -2558,6 +2567,21 @@ $('#pcAngle').oninput = e => setPencil({ angle: +e.target.value });
 $('#pcSmooth').oninput = e => setPencil({ smooth: +e.target.value });
 $('#pcPressure').onchange = e => setPencil({ pressure: e.target.checked });
 $('#pcTaperIn').oninput = e => setPencil({ taperIn: +e.target.value });
+// the numbers next to the sliders can be typed in too (Enter or leaving the box applies it; Esc puts it back)
+{
+  const num = (id, apply) => { const el = $(id);
+    const go = () => { const v = parseFloat(el.value); if (isFinite(v)) apply(v); syncPencilUI(); };
+    el.addEventListener('change', go);
+    el.addEventListener('focus', () => { el.dataset.orig = el.value; });
+    el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { go(); el.blur(); } if (e.key === 'Escape') { el.value = el.dataset.orig ?? el.value; el.blur(); } });
+    el.addEventListener('blur', () => syncPencilUI());
+  };
+  num('#pcSizeV', v => setPencil({ size: Math.max(0.5, Math.min(2000, v)) }));
+  num('#pcAngleV', v => setPencil({ angle: ((Math.round(v) % 180) + 180) % 180 }));
+  num('#pcSmoothV', v => setPencil({ smooth: Math.max(0, Math.min(100, Math.round(v))) }));
+  num('#pcTaperInV', v => setPencil({ taperIn: Math.max(0, v) / Math.max(0.5, +PENCIL.size) }));
+  num('#pcTaperOutV', v => setPencil({ taperOut: Math.max(0, v) / Math.max(0.5, +PENCIL.size) }));
+}
 $('#pcTaperOut').oninput = e => setPencil({ taperOut: +e.target.value });
 // [ and ] change the pencil size, like a brush
 window.addEventListener('keydown', e => {
@@ -6279,6 +6303,59 @@ function floodMask(wall, W, H, x0, y0) {
   }
   return reg;
 }
+// where an area leaks: close bigger and bigger gaps until it is closed; the open pixels just outside that closed area,
+// next to it, are the opening(s). Returned as a shape to flash red (null when it's wide open)
+function bucketGap(wall, W, H, x0, y0, gap0, R, s) {
+  const px = s / view.zoom;   // device pixels per screen pixel
+  for (let g = Math.max(gap0 * 2, Math.round(8 * px)); g <= Math.round(96 * px); g *= 2) {
+    const w2 = growMask(wall, W, H, g);
+    if (w2[y0 * W + x0]) return null;   // the click itself got buried: too narrow a spot to tell
+    const inner = floodMask(w2, W, H, x0, y0);
+    if (!inner) continue;
+    const full = growMask(inner, W, H, g + 2);
+    // walk out of the closed area through open space only (never through a line), a short way: that is the opening
+    const m = new Uint8Array(W * H), depth = Math.max(2, Math.round(g * 1.2));
+    let front = [];
+    for (let i = 0; i < full.length; i++) if (full[i] && !wall[i]) {
+      const x = i % W, y = (i - x) / W;
+      if (x > 0 && !full[i - 1] && !wall[i - 1] || x < W - 1 && !full[i + 1] && !wall[i + 1] || y > 0 && !full[i - W] && !wall[i - W] || y < H - 1 && !full[i + W] && !wall[i + W]) front.push(i);
+    }
+    let n = 0;
+    for (let d = 0; d < depth && front.length; d++) {
+      const next = [];
+      for (const i of front) {
+        const x = i % W, y = (i - x) / W;
+        for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1]) {
+          if (j < 0 || full[j] || wall[j] || m[j]) continue;
+          m[j] = 1; n++; next.push(j);
+        }
+      }
+      front = next;
+    }
+    if (!n) return null;
+    // keep only what joins the open outside (corners the closed area didn't reach into are pockets, not openings)
+    const out = new Uint8Array(W * H), st = [];
+    const seed = i => { if (!out[i] && !wall[i] && !full[i]) { out[i] = 1; st.push(i); } };
+    for (let x = 0; x < W; x++) { seed(x); seed((H - 1) * W + x); }
+    for (let y = 0; y < H; y++) { seed(y * W); seed(y * W + W - 1); }
+    while (st.length) {
+      const i = st.pop(), x = i % W, y = (i - x) / W;
+      if (x > 0) seed(i - 1); if (x < W - 1) seed(i + 1); if (y > 0) seed(i - W); if (y < H - 1) seed(i + W);
+    }
+    n = 0; for (let i = 0; i < m.length; i++) { if (m[i] && !out[i]) m[i] = 0; else if (m[i]) n++; }
+    if (!n) return null;
+    const grown = growMask(m, W, H, Math.max(1, Math.round(2 * px)));
+    return traceMask(grown, W, H, (x, y) => new Point(R.x + x / s, R.y + y / s), 0.5, 0.6);
+  }
+  return null;
+}
+var BFLASH = null;
+function flashBucketGap(shape) {
+  if (!shape) return;
+  BFLASH = { shape, until: Date.now() + 600 };
+  drawOverlay();
+  setTimeout(() => { if (BFLASH && Date.now() >= BFLASH.until - 20) { BFLASH = null; drawOverlay(); } }, 620);
+}
 function bucketFill(p) {
   // look around everything drawn plus what's on screen, at about screen sharpness (finer for small areas)
   let R = view.bounds.clone();
@@ -6296,7 +6373,7 @@ function bucketFill(p) {
     if (!w2[y0 * W + x0]) reg = floodMask(w2, W, H, x0, y0);
     if (reg) reg = growMask(reg, W, H, gap);   // back out to the lines again
   }
-  if (!reg) return { err: 'This area isn’t closed – the lines around it need to meet (or nearly meet)' };
+  if (!reg) return { err: 'This area isn’t closed – the lines around it need to meet (or nearly meet)', gapShape: bucketGap(wall, W, H, x0, y0, gap, R, s) };
   // reach in under the lines: halfway into them, so the fill never shows a seam yet doesn't poke out the far side
   const ws = items.map(i => i.strokeColor && i.strokeWidth > 0 ? i.strokeWidth : 0).filter(Boolean).sort((a, b) => a - b);
   const under = Math.max(1, Math.round((ws.length ? ws[0] : 1) * s / 2));
@@ -6321,7 +6398,7 @@ Tools.bucket = {
   down(p) {
     const r = bucketFill(p);
     if (!r) return;
-    if (r.err) return toast(r.err);
+    if (r.err) { if (r.gapShape) flashBucketGap(r.gapShape); return toast(r.err + (r.gapShape ? ' – the gap flashes red' : '')); }
     const sh = r.shape;
     // the same area filled before: just give it the new colour
     const B = sh.bounds, tol = 3 / view.zoom;
