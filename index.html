@@ -2362,6 +2362,44 @@ function pencilRebuild(final) {
   pencil.item = buildPencilItem(pencil.pts, final, pencil.press);
   if (pencil.item) drawLayer().addChild(pencil.item);
 }
+// the outline of a round-brush stroke: the union of circles along the centre line (S: [{p, hw}])
+function discStroke(S, size) {
+  const hull = pts => {   // convex hull (monotone chain), counter-clockwise
+    pts.sort((a, b) => a.x - b.x || a.y - b.y);
+    const cr = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x), lo = [], up = [];
+    for (const q of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+    for (let i = pts.length - 1; i >= 0; i--) { const q = pts[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+    up.pop(); lo.pop(); return lo.concat(up);
+  };
+  const circ = (c, r, n) => { const out = []; for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; out.push(new Point(c.x + Math.cos(a) * r, c.y + Math.sin(a) * r)); } return out; };
+  // keep dabs about a quarter of the smaller radius apart (closer adds nothing), always keeping the two ends
+  const D = [S[0]];
+  // (each pair is joined by its hull, so on a straight run they can be far apart; on a bend they stay close)
+  for (let i = 1; i < S.length - 1; i++) {
+    const l = D[D.length - 1], d = S[i].p.getDistance(l.p);
+    const bend = l.t && S[i].t ? Math.abs(l.t.getDirectedAngle(S[i].t)) : 0;
+    if (d >= Math.max(0.6, Math.min(l.hw, S[i].hw) * 1.2) || (bend > 12 && d >= 0.4) || Math.abs(S[i].hw - l.hw) > Math.max(0.3, l.hw * 0.15)) D.push(S[i]);
+  }
+  D.push(S[S.length - 1]);
+  const pieces = [];
+  for (let i = 0; i < D.length - 1; i++) {
+    const a = D[i], b = D[i + 1], n = Math.max(16, Math.min(96, Math.round(Math.max(a.hw, b.hw) * 3)));
+    const h = hull(circ(a.p, Math.max(0.05, a.hw), n).concat(circ(b.p, Math.max(0.05, b.hw), n)));
+    if (h.length >= 3) pieces.push(new Path({ segments: h, closed: true, insert: false }));
+  }
+  if (!pieces.length) return null;
+  // join them a few at a time (pairs of pairs), which keeps every join small and quick
+  let list = pieces;
+  while (list.length > 1) {
+    const next = [];
+    for (let i = 0; i < list.length; i += 2) next.push(i + 1 < list.length ? list[i].unite(list[i + 1], { insert: false }) : list[i]);
+    list = next;
+  }
+  const out = list[0];
+  if (!out || out.isEmpty()) return null;
+  out.__discs = true;
+  return out;
+}
 function buildPencilItem(pts, final, press, o) {
   const PEN = o || PENCIL;
   const ink = pencilInk(), size = Math.max(0.5, +PEN.size || 4), tip = PEN.tip;
@@ -2457,7 +2495,13 @@ function buildPencilItem(pts, final, press, o) {
     return new Path({ segments: ring, closed: true, insert: false });
   };
   const last = S.length - 1;
-  let shape = ringOf(0, last, roundCaps, roundCaps);
+  let shape = null;
+  // A round brush paints the union of its dabs: finished round / taper / pressure strokes are built exactly like
+  // that (the outline around a circle at every point, each next pair joined by its hull), so a tight bend, a corner
+  // or a loop can never fold the outline over itself. The quick side-by-side outline is only used while drawing.
+  if (final && roundCaps && S.length > 2) { try { shape = discStroke(S, size); } catch (e) { console.warn('pencil discs', e); shape = null; } }
+  if (!shape) shape = ringOf(0, last, roundCaps, roundCaps);
+  if (shape && shape.__discs) { if (final) { if (shape instanceof paper.CompoundPath) shape.children.forEach(c => c.simplify(0.25)); else shape.simplify(0.25); } shape.fillColor = ink; shape.strokeColor = null; shape.fillRule = 'nonzero'; delete shape.__discs; return shape; }
   // An outline that crosses itself (a fold on a tight bend, or the line looping over itself) can leave parts with the
   // opposite winding, which show as thin gaps or flipped slivers. Then the stroke is rebuilt from short pieces (each
   // turning only a little, so it can't fold) that are joined together, so every part of the stroke is filled.
