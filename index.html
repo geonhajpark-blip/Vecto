@@ -3748,6 +3748,7 @@ canvas.addEventListener('pointermove', e => {
   drawOverlay();
 });
 function pointerEnd(e) {
+  setTimeout(() => { if (!drag && FXV.s === -1 && !FXV.quick) scheduleFx(); }, 0);   // sharp again after a drag drew effects roughly
   if (MIRROR.drag) { mirrorAxisUp(); drawOverlay(); return; }
   if (drag && drag.type === 'pan') { drag = null; baseCursor(); return; }
   if (cropState) { cropDrag = null; return; }
@@ -7532,9 +7533,18 @@ function computeEffects(s, clip, maxPx) {
 }
 function repaint() { try { project._changed(1); } catch (e) {} if (view.requestUpdate) view.requestUpdate(); }
 function renderFx(quick) {
-  const fs = Math.min(3, view.zoom * (window.devicePixelRatio || 1)), clip = view.bounds.expand((quick ? 200 : 60) / view.zoom);
-  FXV.rect = clip; FXV.s = quick ? -1 : fs; FXV.at = performance.now();
-  const areas = computeEffects(quick ? Math.min(fs, 1) : fs, clip, quick ? 6e5 : drag ? 1.2e6 : 4e6);
+  const full = Math.min(3, view.zoom * (window.devicePixelRatio || 1)), clip = view.bounds.expand((quick ? 200 : 60) / view.zoom);
+  // while something is being dragged or resized, heavy effects (Deboss, shadows, blur…) are drawn less sharp so the
+  // object keeps up with the mouse; they are drawn sharp again as soon as you let go
+  const moving = drag && drag.type !== 'pan';
+  const fs = moving && FXV.ds ? Math.min(full, FXV.ds) : full;
+  FXV.rect = clip; FXV.s = quick || fs < full ? -1 : fs; FXV.at = performance.now();
+  const t0 = performance.now();
+  const areas = computeEffects(quick ? Math.min(fs, 1) : fs, clip, quick ? 6e5 : moving ? 1.2e6 : 4e6);
+  const dt = performance.now() - t0;
+  // the time grows with the number of pixels (scale²): aim for ~30 ms a frame while moving
+  FXV.ds = moving ? Math.max(0.15, Math.min(full, (quick ? Math.min(fs, 1) : fs) * Math.sqrt(30 / Math.max(1, dt)))) : 0;
+  if (!moving && fs < full) scheduleFx();
   fxLayer.removeChildren();
   areas.forEach((a, i) => {
     const r = fxPool[i] || (fxPool[i] = new paper.Raster({ insert: false }));
