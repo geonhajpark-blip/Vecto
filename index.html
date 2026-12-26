@@ -2311,7 +2311,7 @@ function pencilUp(p) {
   pencil = null; drag = null;
   if (it) {
     it.name = nameFor('Pencil');
-    if (it.fillColor && !it.strokeColor && pts.length > 1) penRemember(it, pts, press);
+    if (it instanceof Path && it.fillColor && !it.strokeColor && pts.length > 1) penRemember(it, pts, press);
     selection = []; commit();
   }
 }
@@ -2434,15 +2434,14 @@ function buildPencilItem(pts, final, press, o) {
   });
   // on a bend tighter than the brush, the inner side would run backwards and fold over itself – the fold has the
   // opposite winding, so it cut a thin gap into the stroke. Drop the side points that go backwards instead.
-  const unfold = side => {
-    const keep = [0];
-    for (let i = 1; i < side.length; i++) {
+  const unfold = (side, a, z) => {
+    const keep = [a];
+    for (let i = a + 1; i <= z; i++) {
       const t = S[i].t, last = side[keep[keep.length - 1]];
-      if (i === side.length - 1 || !t || side[i].subtract(last).dot(t) > 0) keep.push(i);
+      if (i === z || !t || tip === 'flat' || side[i].subtract(last).dot(t) > 0) keep.push(i);
     }
-    return keep.length >= 2 ? keep.map(i => side[i]) : side;
+    return keep.map(i => side[i]);
   };
-  if (tip !== 'flat') { const L2 = unfold(left), R2 = unfold(right); left.length = 0; left.push(...L2); right.length = 0; right.push(...R2); }
   const cap = (o, from, to) => {   // round end cap: half circle from one side to the other
     const pts2 = [], a0 = from.subtract(o.p).angle, n = 8;
     let da = to.subtract(o.p).angle - a0; if (da > 0) da -= 360;
@@ -2450,12 +2449,44 @@ function buildPencilItem(pts, final, press, o) {
     return pts2;
   };
   const roundCaps = tip !== 'flat' && tip !== 'square';
-  const ring = [...left];
-  if (roundCaps) ring.push(...cap(S[S.length - 1], left[left.length - 1], right[right.length - 1]));
-  ring.push(...right.slice().reverse());
-  if (roundCaps) ring.push(...cap(S[0], right[0], left[0]));
-  const shape = new Path({ segments: ring, closed: true, insert: false });
-  if (final) shape.simplify(0.35);
+  const ringOf = (a, z, capA, capZ) => {
+    const ring = unfold(left, a, z);
+    if (capZ) ring.push(...cap(S[z], left[z], right[z]));
+    ring.push(...unfold(right, a, z).reverse());
+    if (capA) ring.push(...cap(S[a], right[a], left[a]));
+    return new Path({ segments: ring, closed: true, insert: false });
+  };
+  const last = S.length - 1;
+  let shape = ringOf(0, last, roundCaps, roundCaps);
+  // An outline that crosses itself (a fold on a tight bend, or the line looping over itself) can leave parts with the
+  // opposite winding, which show as thin gaps or flipped slivers. Then the stroke is rebuilt from short pieces (each
+  // turning only a little, so it can't fold) that are joined together, so every part of the stroke is filled.
+  if (final && S.length > 6) {
+    let crosses = false;
+    try { crosses = shape.getCrossings().length > 0; } catch (e) {}
+    if (crosses) {
+      const cuts = [0];
+      let a = 0;
+      for (let i = 1; i < last; i++) {
+        const t0 = S[a].t, t = S[i].t;
+        const turn = t0 && t ? Math.abs(t0.getDirectedAngle(t)) : 0;
+        if (turn > 35 || i - a >= 24) { cuts.push(i); a = i; }
+      }
+      cuts.push(last);
+      try {
+        let u = null;
+        for (let k = 0; k < cuts.length - 1; k++) {
+          const piece = ringOf(cuts[k], cuts[k + 1], roundCaps && k === 0, roundCaps && k === cuts.length - 2);
+          // a round joint between pieces, so the outside of a sharp corner stays filled
+          const joint = k > 0 && tip !== 'flat' && tip !== 'square' ? new Path.Circle({ center: S[cuts[k]].p, radius: Math.max(0.01, S[cuts[k]].hw), insert: false }) : null;
+          const add = joint ? piece.unite(joint, { insert: false }) : piece;
+          u = u ? u.unite(add, { insert: false }) : add;
+        }
+        if (u && !u.isEmpty()) shape = u;
+      } catch (e) { console.warn('pencil outline', e); }
+    }
+  }
+  if (final) { if (shape instanceof paper.CompoundPath) shape.children.forEach(c => c.simplify(0.35)); else shape.simplify(0.35); }
   shape.fillColor = ink; shape.strokeColor = null; shape.fillRule = 'nonzero';
   return shape;
 }
