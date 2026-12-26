@@ -2477,10 +2477,8 @@ function buildPencilItem(pts, final, press, o) {
         let u = null;
         for (let k = 0; k < cuts.length - 1; k++) {
           const piece = ringOf(cuts[k], cuts[k + 1], roundCaps && k === 0, roundCaps && k === cuts.length - 2);
-          // a round joint between pieces, so the outside of a sharp corner stays filled
-          const joint = k > 0 && tip !== 'flat' && tip !== 'square' ? new Path.Circle({ center: S[cuts[k]].p, radius: Math.max(0.01, S[cuts[k]].hw), insert: false }) : null;
-          const add = joint ? piece.unite(joint, { insert: false }) : piece;
-          u = u ? u.unite(add, { insert: false }) : add;
+          // neighbouring pieces share the same edge where they meet, so they join without a seam or a bump
+          u = u ? u.unite(piece, { insert: false }) : piece;
         }
         if (u && !u.isEmpty()) shape = u;
       } catch (e) { console.warn('pencil outline', e); }
