@@ -1132,6 +1132,8 @@
       <div class="row"><div class="seg sm" id="pcTip" style="margin:0;flex:1"><button data-t="round" title="Round tip: an even line">Round</button><button data-t="taper" title="Tapered: thin at both ends">Taper</button><button data-t="flat" title="Flat nib: thick and thin strokes, like a calligraphy pen">Flat</button><button data-t="square" title="Square tip">Square</button></div></div>
       <div class="row"><label class="lbl">Size</label><input type="range" id="pcSize" min="0.5" max="80" step="0.5"><span class="val" id="pcSizeV"></span></div>
       <div class="row" id="pcAngleRow"><label class="lbl" title="Angle of the flat nib">Angle</label><input type="range" id="pcAngle" min="0" max="180" step="1"><span class="val" id="pcAngleV"></span></div>
+      <div class="row pcTaperRow"><label class="lbl" title="How far the start of the line fades in from a point (in brush sizes; 0 = no taper)">Start</label><input type="range" id="pcTaperIn" min="0" max="40" step="0.5"><span class="val" id="pcTaperInV"></span></div>
+      <div class="row pcTaperRow"><label class="lbl" title="How far the end of the line thins out to a point (in brush sizes; 0 = no taper)">End</label><input type="range" id="pcTaperOut" min="0" max="40" step="0.5"><span class="val" id="pcTaperOutV"></span></div>
       <div class="row"><label class="lbl" title="Steadies a shaky hand and gives smoother curves">Smooth</label><input type="range" id="pcSmooth" min="0" max="100" step="1"><span class="val" id="pcSmoothV"></span></div>
       <div class="row"><label class="chk" title="With a stylus, pressing harder draws thicker"><input type="checkbox" id="pcPressure">Stylus pressure</label></div>
     </section>
@@ -2276,7 +2278,7 @@ function pathsOf(item) {
 // ---------- Pencil: freehand drawing with a changeable tip ----------
 // Round / Square tips (without stylus pressure) draw an ordinary stroked path you can edit; Taper, Flat and pressure
 // strokes are drawn as a filled outline, since their width changes along the line.
-const PENCIL = { tip: 'round', size: 4, angle: 45, smooth: 50, pressure: true };
+const PENCIL = { tip: 'round', size: 4, angle: 45, smooth: 50, pressure: true, taperIn: 6, taperOut: 6 };
 try { const sv = JSON.parse(localStorage.getItem('vectra-pencil') || '{}'); for (const k of Object.keys(PENCIL)) if (sv[k] !== undefined) PENCIL[k] = sv[k]; } catch (e) {}
 const savePencil = () => { try { localStorage.setItem('vectra-pencil', JSON.stringify(PENCIL)); } catch (e) {} };
 let pencil = null;   // the stroke being drawn: { pts: [{ p, m }], last, item, press }
@@ -2326,7 +2328,7 @@ function penRefs(path) {
 }
 function penRemember(it, pts, press) {
   const ref = penRefs(it); if (!ref) return;
-  it.data.pen = { pts: pts.flatMap(o => [+o.p.x.toFixed(2), +o.p.y.toFixed(2), +o.m.toFixed(3)]), tip: PENCIL.tip, size: Math.max(0.5, +PENCIL.size || 4), angle: PENCIL.angle, press: !!press, ref };
+  it.data.pen = { pts: pts.flatMap(o => [+o.p.x.toFixed(2), +o.p.y.toFixed(2), +o.m.toFixed(3)]), tip: PENCIL.tip, size: Math.max(0.5, +PENCIL.size || 4), angle: PENCIL.angle, taperIn: PENCIL.taperIn ?? 6, taperOut: PENCIL.taperOut ?? 6, press: !!press, ref };
 }
 // how the stroke has been transformed since it was drawn (null: its points were edited one by one)
 function penMatrix(it) {
@@ -2346,7 +2348,7 @@ function penResize(it, w) {
   const m = penMatrix(it); if (!m) return false;
   const d = it.data.pen, k = penScale(m), size = Math.max(0.05, w / k);
   const pts = []; for (let q = 0; q < d.pts.length; q += 3) pts.push({ p: new Point(d.pts[q], d.pts[q + 1]), m: d.pts[q + 2] });
-  const shape = buildPencilItem(pts, true, d.press, { tip: d.tip, size, angle: d.angle });
+  const shape = buildPencilItem(pts, true, d.press, { tip: d.tip, size, angle: d.angle, taperIn: d.taperIn ?? 6, taperOut: d.taperOut ?? 6 });
   if (!shape || !(shape instanceof Path)) return false;
   const ref = penRefs(shape); if (!ref) return false;
   shape.transform(m);
@@ -2408,20 +2410,39 @@ function buildPencilItem(pts, final, press, o) {
     }
   }
   const span = Math.max(2, Math.round(size * 0.6 / step));   // the direction is read over about half a brush-width
-  const L = Math.min(len * 0.45, size * 6), ease = x => Math.sin(Math.min(1, Math.max(0, x)) * Math.PI / 2);
+  // how far each end tapers: Taper in / out × the brush size, at most half the line each
+  const Lin = Math.min(len * 0.5, size * (PEN.taperIn ?? 6)), Lout = Math.min(len * 0.5, size * (PEN.taperOut ?? 6));
+  const ease = x => Math.sin(Math.min(1, Math.max(0, x)) * Math.PI / 2);
   const left = [], right = [];
   const nib = new Point({ length: 1, angle: PEN.angle });
   S.forEach((o, i) => {
     let hw = size / 2 * o.m;
-    if (tip === 'taper') hw *= Math.max(0.04, Math.min(ease(o.s / L), final ? ease((len - o.s) / L) : 1));
+    if (tip === 'taper') hw *= Math.max(0.04, Math.min(Lin > 0 ? ease(o.s / Lin) : 1, final && Lout > 0 ? ease((len - o.s) / Lout) : 1));
     let off;
     if (tip === 'flat') off = nib.multiply(hw);
     else {
-      const a = S[Math.max(0, i - span)].p, b = S[Math.min(S.length - 1, i + span)].p, t = b.subtract(a);
+      const a = S[Math.max(0, i - span)].p, b = S[Math.min(S.length - 1, i + span)].p;
+      let t = b.subtract(a);
+      // at a sharp turn-back the wide read points across the turn (the stroke would twist thin there): use the local direction
+      const lt = S[Math.min(S.length - 1, i + 1)].p.subtract(S[Math.max(0, i - 1)].p);
+      if (!lt.isZero() && (t.isZero() || t.normalize().dot(lt.normalize()) < 0.7)) t = lt;
       off = (t.isZero() ? new Point(0, 1) : new Point(-t.y, t.x).normalize()).multiply(hw);
     }
     o.hw = hw; left.push(o.p.add(off)); right.push(o.p.subtract(off));
+    const a2 = S[Math.max(0, i - 1)].p, b2 = S[Math.min(S.length - 1, i + 1)].p, t2 = b2.subtract(a2);
+    o.t = t2.isZero() ? null : t2.normalize();
   });
+  // on a bend tighter than the brush, the inner side would run backwards and fold over itself – the fold has the
+  // opposite winding, so it cut a thin gap into the stroke. Drop the side points that go backwards instead.
+  const unfold = side => {
+    const keep = [0];
+    for (let i = 1; i < side.length; i++) {
+      const t = S[i].t, last = side[keep[keep.length - 1]];
+      if (i === side.length - 1 || !t || side[i].subtract(last).dot(t) > 0) keep.push(i);
+    }
+    return keep.length >= 2 ? keep.map(i => side[i]) : side;
+  };
+  if (tip !== 'flat') { const L2 = unfold(left), R2 = unfold(right); left.length = 0; left.push(...L2); right.length = 0; right.push(...R2); }
   const cap = (o, from, to) => {   // round end cap: half circle from one side to the other
     const pts2 = [], a0 = from.subtract(o.p).angle, n = 8;
     let da = to.subtract(o.p).angle - a0; if (da > 0) da -= 360;
@@ -2452,6 +2473,10 @@ function syncPencilUI() {
   $('#pcSmooth').value = PENCIL.smooth; $('#pcSmoothV').textContent = PENCIL.smooth + '%';
   $('#pcPressure').checked = PENCIL.pressure;
   $('#pcAngleRow').hidden = PENCIL.tip !== 'flat';
+  const tv = v => +v ? Math.round(v * PENCIL.size) + ' px' : 'none';
+  $('#pcTaperIn').value = PENCIL.taperIn ?? 6; $('#pcTaperInV').textContent = tv(PENCIL.taperIn ?? 6);
+  $('#pcTaperOut').value = PENCIL.taperOut ?? 6; $('#pcTaperOutV').textContent = tv(PENCIL.taperOut ?? 6);
+  document.querySelectorAll('.pcTaperRow').forEach(r => r.hidden = PENCIL.tip !== 'taper');
 }
 function setPencil(patch) { Object.assign(PENCIL, patch); savePencil(); syncPencilUI(); drawOverlay(); }
 $$('#pcTip button').forEach(b => b.onclick = () => setPencil({ tip: b.dataset.t }));
@@ -2459,6 +2484,8 @@ $('#pcSize').oninput = e => setPencil({ size: +e.target.value });
 $('#pcAngle').oninput = e => setPencil({ angle: +e.target.value });
 $('#pcSmooth').oninput = e => setPencil({ smooth: +e.target.value });
 $('#pcPressure').onchange = e => setPencil({ pressure: e.target.checked });
+$('#pcTaperIn').oninput = e => setPencil({ taperIn: +e.target.value });
+$('#pcTaperOut').oninput = e => setPencil({ taperOut: +e.target.value });
 // [ and ] change the pencil size, like a brush
 window.addEventListener('keydown', e => {
   if (state.tool !== 'pencil' || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || document.activeElement.isContentEditable || textEdit) return;
